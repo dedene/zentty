@@ -3792,11 +3792,11 @@ class ProfileTests(unittest.TestCase):
         profile = agent_bench.load_profiles(ROOT / "profiles")["agy"]
 
         self.assertIn("--print", profile.launch_args_by_scenario["smoke"])
-        self.assertIn("--prompt", profile.launch_args_by_scenario["smoke"])
+        self.assertNotIn("--prompt", profile.launch_args_by_scenario["smoke"])
         self.assertNotIn("--format", profile.launch_args_by_scenario["smoke"])
         self.assertEqual(
             profile.expectations["smoke"].required_events,
-            ["session.start", "agent.running"],
+            ["session.start", "agent.running", "stop", "agent.idle"],
         )
         self.assertEqual(
             profile.expectations["restore_launch"].required_bootstrap_arguments,
@@ -3820,8 +3820,17 @@ class ProfileTests(unittest.TestCase):
         # PascalCase names the Antigravity CLI uses in its JSON payload.
         self.assertEqual(
             profile.expectations["tools"].required_events,
-            ["session.start", "agent.running", "pre-tool-use", "post-tool-use", "stop"],
+            ["session.start", "agent.running", "pre-tool-use", "post-tool-use", "stop", "agent.idle"],
         )
+
+    def test_agent_from_adapter_maps_antigravity_canonical_envelopes_to_agy(self):
+        canonical_idle = json.dumps({
+            "version": 1,
+            "event": "agent.idle",
+            "agent": {"name": "Antigravity"},
+            "session": {"id": "417fe6d2-10f9-4b2a-973b-180e5c48e147"},
+        })
+        self.assertEqual(agent_bench.agent_from_adapter(None, {}, canonical_idle), "agy")
 
     def test_agy_profile_restore_launch_with_id_asserts_conversation_flag(self):
         profile = agent_bench.load_profiles(ROOT / "profiles")["agy"]
@@ -3926,9 +3935,8 @@ class ProfileTests(unittest.TestCase):
             self.assertIn("/tmp/zentty-bench", stop_cmd)
             self.assertIn("agy-hook stop", stop_cmd)
 
-            self.assertEqual([action["arguments"] for action in plan["preLaunchActions"]], [["--adapter=agy"], ["--adapter=agy"]])
+            self.assertEqual([action["arguments"] for action in plan["preLaunchActions"]], [["--adapter=agy"]])
             self.assertIn('"event":"session.start"', plan["preLaunchActions"][0]["standardInput"])
-            self.assertIn('"event":"agent.running"', plan["preLaunchActions"][1]["standardInput"])
 
             placeholder = plan["setEnvironment"]["ZENTTY_AGY_PLACEHOLDER_SESSION_ID"]
             # The placeholder follows the `zentty-placeholder-<uuid>`
@@ -3939,7 +3947,6 @@ class ProfileTests(unittest.TestCase):
             import uuid as _uuid
             _uuid.UUID(placeholder[len("zentty-placeholder-"):])
             self.assertIn('"id":"' + placeholder + '"', plan["preLaunchActions"][0]["standardInput"])
-            self.assertIn('"id":"' + placeholder + '"', plan["preLaunchActions"][1]["standardInput"])
             self.assertNotIn("pane-antigravity", plan["preLaunchActions"][0]["standardInput"])
 
     def test_agy_plan_without_login_keychain_omits_symlink(self):

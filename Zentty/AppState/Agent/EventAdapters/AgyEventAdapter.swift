@@ -49,16 +49,13 @@ extension AgentEventBridge {
             payloads.append(lifecyclePayload(target: target, toolName: toolName, state: .starting, sessionID: sessionID, cwd: cwd, transcriptPath: transcriptPath))
             return payloads
 
-        case "preinvocation", "pre_invocation":
+        case "preinvocation", "pre_invocation", "userpromptsubmit", "user_prompt_submit", "promptsubmit", "prompt_submit":
             var payloads: [AgentStatusPayload] = []
             if let pid {
                 payloads.append(pidPayload(target: target, toolName: toolName, pid: pid, event: .attach, sessionID: sessionID))
             }
             payloads.append(lifecyclePayload(target: target, toolName: toolName, state: .running, sessionID: sessionID, cwd: cwd, transcriptPath: transcriptPath))
             return payloads
-
-        case "userpromptsubmit", "user_prompt_submit", "promptsubmit", "prompt_submit":
-            return [lifecyclePayload(target: target, toolName: toolName, state: .running, sessionID: sessionID, cwd: cwd, transcriptPath: transcriptPath)]
 
         case "postinvocation", "post_invocation":
             return [lifecyclePayload(target: target, toolName: toolName, state: .running, sessionID: sessionID, cwd: cwd, transcriptPath: transcriptPath)]

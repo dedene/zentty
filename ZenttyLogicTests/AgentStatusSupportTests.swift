@@ -4723,23 +4723,21 @@ final class AgentStatusSupportTests: XCTestCase {
         XCTAssertEqual(plan.executablePath, fakeAgy.path)
         XCTAssertEqual(plan.arguments, ["--print", "--prompt", "hello"])
         XCTAssertEqual(plan.setEnvironment["ZENTTY_AGENT_TOOL"], "agy")
-        XCTAssertEqual(plan.preLaunchActions.count, 2)
+        XCTAssertEqual(plan.preLaunchActions.count, 1)
         XCTAssertEqual(plan.preLaunchActions.first?.arguments, ["--adapter=agy"])
         XCTAssertTrue(plan.preLaunchActions[0].standardInput?.contains(#""event":"session.start""#) == true)
-        XCTAssertTrue(plan.preLaunchActions[1].standardInput?.contains(#""event":"agent.running""#) == true)
 
         // The placeholder session id is `zentty-placeholder-<uuid>`,
-        // exported via env and embedded in both pre-launch events. The
-        // prefix is what the resume builder uses to recognise this id and
+        // exported via env and embedded in the pre-launch session.start event.
+        // The prefix is what the resume builder uses to recognise this id and
         // fall back to `agy --continue` if no real conversation_id ever
-        // arrives. Both events share the same placeholder so downstream
-        // consumers can match them up before supersession.
+        // arrives; PaneAgentReducer supersedes it once the first real hook
+        // arrives.
         let placeholder = try XCTUnwrap(plan.setEnvironment["ZENTTY_AGY_PLACEHOLDER_SESSION_ID"], "missing placeholder session id env")
         XCTAssertTrue(placeholder.hasPrefix("zentty-placeholder-"), "placeholder must carry the recognition prefix, got \(placeholder)")
         let uuidPart = String(placeholder.dropFirst("zentty-placeholder-".count))
         XCTAssertNotNil(UUID(uuidString: uuidPart), "placeholder must end in a valid UUID, got \(placeholder)")
         XCTAssertTrue(plan.preLaunchActions[0].standardInput?.contains(#""id":"\#(placeholder)""#) == true, "session.start must use the placeholder")
-        XCTAssertTrue(plan.preLaunchActions[1].standardInput?.contains(#""id":"\#(placeholder)""#) == true, "agent.running must use the same placeholder")
         XCTAssertFalse(plan.preLaunchActions[0].standardInput?.contains("pane-antigravity") == true, "Old hard-coded session id must be gone")
 
         // agy can't redirect its hooks path, so the launch plan auto-installs
@@ -4917,7 +4915,27 @@ final class AgentStatusSupportTests: XCTestCase {
 
     // MARK: - AgyCanonicalReEmitter
 
-    func test_agy_canonical_reemitter_emits_session_start_from_preinvocation() throws {
+    func test_agy_canonical_reemitter_emits_session_start_from_session_start() throws {
+        let payload = Data("""
+        {
+          "hookEventName": "SessionStart",
+          "conversationId": "CBEC30AA-F6C2-4B1C-AA7F-F6569C2E0C1D",
+          "workspacePaths": ["/tmp/project"]
+        }
+        """.utf8)
+
+        let emissions = AgyCanonicalReEmitter.reEmissions(forHookPayload: payload)
+
+        let envelope = try XCTUnwrap(emissions.first)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(envelope.utf8)) as? [String: Any])
+        XCTAssertEqual(object["event"] as? String, "session.start")
+        let session = try XCTUnwrap(object["session"] as? [String: Any])
+        XCTAssertEqual(session["id"] as? String, "CBEC30AA-F6C2-4B1C-AA7F-F6569C2E0C1D")
+        let context = try XCTUnwrap(object["context"] as? [String: Any])
+        XCTAssertEqual(context["workingDirectory"] as? String, "/tmp/project")
+    }
+
+    func test_agy_canonical_reemitter_emits_agent_running_from_preinvocation() throws {
         let payload = Data("""
         {
           "hook_event_name": "PreInvocation",
@@ -4930,7 +4948,7 @@ final class AgentStatusSupportTests: XCTestCase {
 
         let envelope = try XCTUnwrap(emissions.first)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(envelope.utf8)) as? [String: Any])
-        XCTAssertEqual(object["event"] as? String, "session.start")
+        XCTAssertEqual(object["event"] as? String, "agent.running")
         let session = try XCTUnwrap(object["session"] as? [String: Any])
         XCTAssertEqual(session["id"] as? String, "CBEC30AA-F6C2-4B1C-AA7F-F6569C2E0C1D")
         let context = try XCTUnwrap(object["context"] as? [String: Any])
@@ -4959,6 +4977,26 @@ final class AgentStatusSupportTests: XCTestCase {
         XCTAssertEqual(payloads[1].sessionID, "cbec30aa-f6c2-4b1c-aa7f-f6569c2e0c1d")
         XCTAssertEqual(payloads[1].agentWorkingDirectory, "/tmp/project")
         XCTAssertEqual(payloads[1].agentTranscriptPath, "/tmp/project/transcript.jsonl")
+    }
+
+    func test_agy_adapter_attaches_pid_on_prompt_submit_positional() throws {
+        let payloads = try AgentEventBridge.agyAdapter(
+            data: Data("""
+            {
+              "hookEventName": "PreInvocation",
+              "conversationId": "cbec30aa-f6c2-4b1c-aa7f-f6569c2e0c1d",
+              "cwd": "/tmp/project"
+            }
+            """.utf8),
+            defaultEventName: "prompt-submit",
+            environment: agyAdapterEnvironment(pid: "4242")
+        )
+
+        XCTAssertEqual(payloads.count, 2)
+        XCTAssertEqual(payloads[0].pid, 4242)
+        XCTAssertEqual(payloads[0].pidEvent, .attach)
+        XCTAssertEqual(payloads[1].state, .running)
+        XCTAssertEqual(payloads[1].sessionID, "cbec30aa-f6c2-4b1c-aa7f-f6569c2e0c1d")
     }
 
     func test_agy_adapter_maps_stop_fully_idle_to_idle_without_clearing_pid() throws {
