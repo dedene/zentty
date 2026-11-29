@@ -326,10 +326,14 @@ struct PaneRawState: Equatable, Sendable {
         return now < deadline
     }
 
-    /// PIDs of the pane's agent CLI process itself, never its ancestors
+    /// Local PIDs of the pane's agent CLI process itself, never its ancestors
     /// or children, so a server in the same process tree still shows.
+    /// Remote/SSH panes carry remote PIDs and must never match local sockets.
     var agentProcessIDs: Set<Int32> {
-        Set([foregroundAgentSnapshot?.agent?.pid, agentMetadata?.pid].compactMap { $0 })
+        guard shellContext?.scope != .remote, foregroundSSHDestination == nil else {
+            return []
+        }
+        return Set([foregroundAgentSnapshot?.agent?.pid, agentMetadata?.pid].compactMap { $0 })
     }
 
     mutating func reconcileForegroundAgent(_ snapshot: PaneForegroundAgentSnapshot) {

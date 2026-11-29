@@ -140,6 +140,13 @@ struct PassiveServerDetectionSnapshot: Equatable, Sendable {
     init(worklanes: [WorklaneState]) {
         var shouldContinuePolling = false
         var worklaneIDsWithoutContexts: [WorklaneID] = []
+        let excludedAgentPIDs = Set(
+            worklanes.flatMap { worklane in
+                worklane.allPanes.flatMap { pane in
+                    worklane.auxiliaryStateByPaneID[pane.id]?.raw.agentProcessIDs ?? []
+                }
+            }
+        )
         let contexts = worklanes.compactMap { worklane -> PassiveServerDetectionContext? in
             let panes = worklane.allPanes.compactMap { pane -> (scanner: PaneScanContext, docker: DockerPaneContext, isRunning: Bool)? in
                 guard let auxiliary = worklane.auxiliaryStateByPaneID[pane.id],
@@ -155,8 +162,7 @@ struct PassiveServerDetectionSnapshot: Equatable, Sendable {
                         paneID: pane.id,
                         workingDirectory: workingDirectory,
                         repositoryRoot: auxiliary.gitContext?.repositoryRoot,
-                        shellPID: auxiliary.raw.paneRootPID,
-                        agentPIDs: auxiliary.raw.agentProcessIDs
+                        shellPID: auxiliary.raw.paneRootPID
                     ),
                     DockerPaneContext(
                         paneID: pane.id,
@@ -180,7 +186,8 @@ struct PassiveServerDetectionSnapshot: Equatable, Sendable {
                 worklaneID: worklane.id,
                 scanner: ServerScanContext(
                     worklaneID: worklane.id,
-                    panes: panes.map(\.scanner)
+                    panes: panes.map(\.scanner),
+                    excludedAgentPIDs: excludedAgentPIDs
                 ),
                 docker: DockerDiscoveryContext(
                     worklaneID: worklane.id,

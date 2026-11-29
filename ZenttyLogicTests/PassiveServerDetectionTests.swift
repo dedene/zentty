@@ -102,6 +102,73 @@ final class PassiveServerDetectionTests: XCTestCase {
         XCTAssertEqual(snapshot.worklaneIDsWithoutContexts, [WorklaneID("worklane-remote")])
     }
 
+    func test_snapshot_propagatesLocalAgentPIDsAcrossWorklanesAndPanesWithoutShellContext() throws {
+        let agentStore = WorklaneStore()
+        let agentPaneID = try XCTUnwrap(agentStore.activeWorklane?.paneStripState.focusedPaneID)
+        var agentWorklane = agentStore.worklanes[0]
+        // Intentionally omit shellContext so this pane is absent from scanner.panes,
+        // verifying its local agent PIDs still exclude sockets in other worklanes.
+        var agentRaw = PaneRawState()
+        agentRaw.foregroundAgentSnapshot = PaneForegroundAgentSnapshot(
+            agent: PaneForegroundAgent(tool: .claudeCode, pid: 2001, launchPIDs: [2001]),
+            foregroundPIDs: [2001]
+        )
+        agentRaw.agentMetadata = PaneAgentMetadata(tool: .claudeCode, sessionID: "root", pid: 2002)
+        agentWorklane.auxiliaryStateByPaneID[agentPaneID] = PaneAuxiliaryState(raw: agentRaw)
+
+        let peerStore = WorklaneStore()
+        let peerPaneID = try XCTUnwrap(peerStore.activeWorklane?.paneStripState.focusedPaneID)
+        applyPaneContext(path: "/tmp/project", paneID: peerPaneID, to: peerStore)
+        let peerWorklane = WorklaneState(
+            id: WorklaneID("worklane-peer"),
+            title: "Peer",
+            paneStripState: peerStore.worklanes[0].paneStripState,
+            auxiliaryStateByPaneID: peerStore.worklanes[0].auxiliaryStateByPaneID
+        )
+
+        let snapshot = PassiveServerDetectionSnapshot(worklanes: [agentWorklane, peerWorklane])
+
+        let peerContext = try XCTUnwrap(snapshot.contexts.first { $0.worklaneID == WorklaneID("worklane-peer") })
+        XCTAssertEqual(peerContext.scanner.excludedAgentPIDs, [2001, 2002])
+    }
+
+    func test_snapshot_ignoresRemoteAndSSHPaneAgentPIDs() throws {
+        let sshStore = WorklaneStore()
+        let sshPaneID = try XCTUnwrap(sshStore.activeWorklane?.paneStripState.focusedPaneID)
+        applyPaneContext(scope: .local, path: "/tmp/project", paneID: sshPaneID, to: sshStore)
+        var sshWorklane = sshStore.worklanes[0]
+        sshWorklane.auxiliaryStateByPaneID[sshPaneID]?.raw.foregroundSSHDestination = SSHDestination(
+            target: "prod"
+        )
+        sshWorklane.auxiliaryStateByPaneID[sshPaneID]?.raw.agentMetadata = PaneAgentMetadata(
+            tool: .claudeCode,
+            sessionID: "remote-ssh",
+            pid: 7777
+        )
+
+        let remoteStore = WorklaneStore()
+        let remotePaneID = try XCTUnwrap(remoteStore.activeWorklane?.paneStripState.focusedPaneID)
+        applyPaneContext(scope: .remote, path: "/srv/app", paneID: remotePaneID, to: remoteStore)
+        var remoteWorklane = WorklaneState(
+            id: WorklaneID("worklane-remote"),
+            title: "Remote",
+            paneStripState: remoteStore.worklanes[0].paneStripState,
+            auxiliaryStateByPaneID: remoteStore.worklanes[0].auxiliaryStateByPaneID
+        )
+        remoteWorklane.auxiliaryStateByPaneID[remotePaneID]?.raw.agentMetadata = PaneAgentMetadata(
+            tool: .claudeCode,
+            sessionID: "remote-shell",
+            pid: 8888
+        )
+
+        XCTAssertTrue(sshWorklane.auxiliaryStateByPaneID[sshPaneID]?.raw.agentProcessIDs.isEmpty == true)
+        XCTAssertTrue(remoteWorklane.auxiliaryStateByPaneID[remotePaneID]?.raw.agentProcessIDs.isEmpty == true)
+
+        let snapshot = PassiveServerDetectionSnapshot(worklanes: [sshWorklane, remoteWorklane])
+        let sshContext = try XCTUnwrap(snapshot.contexts.single)
+        XCTAssertTrue(sshContext.scanner.excludedAgentPIDs.isEmpty)
+    }
+
     func test_dockerCadenceRunsImmediatelyThenEveryConfiguredRunningPoll() {
         var cadence = PassiveServerDetectionDockerCadence(pollEveryRunningScanCount: 3)
 
