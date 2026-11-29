@@ -4,6 +4,20 @@ import Foundation
 struct ServerScanContext: Equatable, Sendable {
     let worklaneID: WorklaneID
     let panes: [PaneScanContext]
+    /// Local PIDs of agent CLIs running in any Zentty pane. Their own listeners
+    /// (e.g. Claude Code's loopback control port) are skipped globally so they
+    /// cannot leak into another worklane via CWD fallback.
+    let excludedAgentPIDs: Set<pid_t>
+
+    init(
+        worklaneID: WorklaneID,
+        panes: [PaneScanContext],
+        excludedAgentPIDs: Set<pid_t> = []
+    ) {
+        self.worklaneID = worklaneID
+        self.panes = panes
+        self.excludedAgentPIDs = excludedAgentPIDs
+    }
 }
 
 struct PaneScanContext: Equatable, Sendable {
@@ -52,6 +66,12 @@ struct ServerListenerScanner: Sendable {
         context: ServerScanContext,
         updatedAt: Date
     ) -> DetectedServer? {
+        // The agent CLI's own listener (Claude Code's loopback port) is not a
+        // server. Processes it starts have other pids and still count.
+        if context.excludedAgentPIDs.contains(socket.pid) {
+            return nil
+        }
+
         guard let candidate = try? ServerURLNormalizer.normalize("\(formattedHost(socket.localHost)):\(socket.port)") else {
             return nil
         }
