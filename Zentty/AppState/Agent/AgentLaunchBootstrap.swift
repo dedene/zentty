@@ -587,9 +587,6 @@ enum AgentLaunchBootstrap {
         let sessionStartJSON = """
         {"version":1,"event":"session.start","agent":{"name":"Antigravity","pid":\(AgentIPCProtocol.selfPIDPlaceholder)},"session":{"id":"\(placeholderSessionID)"},"context":{"launch":{"arguments":\(argumentsJSON)}}}
         """
-        let agentRunningJSON = """
-        {"version":1,"event":"agent.running","agent":{"name":"Antigravity","pid":\(AgentIPCProtocol.selfPIDPlaceholder)},"session":{"id":"\(placeholderSessionID)"},"context":{"launch":{"arguments":\(argumentsJSON)}}}
-        """
 
         return AgentLaunchPlan(
             executablePath: executablePath,
@@ -601,11 +598,6 @@ enum AgentLaunchBootstrap {
                     subcommand: "agent-event",
                     arguments: ["--adapter=agy"],
                     standardInput: sessionStartJSON
-                ),
-                AgentLaunchAction(
-                    subcommand: "agent-event",
-                    arguments: ["--adapter=agy"],
-                    standardInput: agentRunningJSON
                 )
             ]
         )

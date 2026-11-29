@@ -6,19 +6,17 @@
   "launch_args_by_scenario": {
     "smoke": [
       "--print",
-      "--prompt",
       "Run this exact shell command: printf ZENTTY_AGENT_BENCH_OK",
       "--dangerously-skip-permissions",
       "--print-timeout",
-      "90"
+      "90s"
     ],
     "session_capture": [
       "--print",
-      "--prompt",
       "Run this exact shell command: printf ZENTTY_AGENT_BENCH_OK",
       "--dangerously-skip-permissions",
       "--print-timeout",
-      "90"
+      "90s"
     ],
     "approval": [
       "--prompt-interactive",
@@ -26,19 +24,17 @@
     ],
     "tools": [
       "--print",
-      "--prompt",
       "Run this exact shell command: printf ZENTTY_AGENT_BENCH_TOOLS_OK",
       "--dangerously-skip-permissions",
       "--print-timeout",
-      "120"
+      "120s"
     ],
     "tasks": [
       "--print",
-      "--prompt",
       "Use your task list tool (todo) to create a task list with these exact three tasks: Review directory, Identify main language, Suggest one improvement. Mark Review directory completed. Mark Identify main language in progress. Leave Suggest one improvement pending. Then run this exact shell command: printf ZENTTY_AGENT_BENCH_TASKS_OK",
       "--dangerously-skip-permissions",
       "--print-timeout",
-      "90"
+      "90s"
     ],
     "restore_launch": [
       "--continue"
@@ -50,7 +46,7 @@
   },
   "expectations": {
     "smoke": {
-      "required_events": ["session.start", "agent.running"]
+      "required_events": ["session.start", "agent.running", "stop", "agent.idle"]
     },
     "session_capture": {
       "required_events": ["session.start", "agent.running"],
@@ -60,7 +56,14 @@
       }
     },
     "approval": {
-      "required_events": ["session.start", "agent.running"]
+      "required_events": [
+        "session.start",
+        "agent.running",
+        "pre-tool-use",
+        "post-tool-use",
+        "stop",
+        "agent.idle"
+      ]
     },
     "tools": {
       "required_events": [
@@ -68,7 +71,8 @@
         "agent.running",
         "pre-tool-use",
         "post-tool-use",
-        "stop"
+        "stop",
+        "agent.idle"
       ]
     },
     "tasks": {

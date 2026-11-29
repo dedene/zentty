@@ -506,7 +506,7 @@ struct PaneAgentReducerState: Equatable, Sendable {
         if payload.origin != .inferred {
             mergeInferredSessions(into: &session, for: tool, excluding: sessionID)
         }
-        if payloadSessionID != nil {
+        if let payloadSessionID, !Self.isPlaceholderSessionID(payloadSessionID) {
             mergeFallbackSession(into: &session, for: tool, excluding: sessionID)
         }
 
@@ -685,29 +685,36 @@ struct PaneAgentReducerState: Equatable, Sendable {
         for tool: AgentTool,
         excluding sessionID: String
     ) {
-        let fallbackSessionID = fallbackSessionID(for: tool)
-        guard fallbackSessionID != sessionID,
-              let fallbackSession = sessionsByID[fallbackSessionID],
-              fallbackSession.tool == tool
-        else {
-            return
-        }
+        let fallbackID = fallbackSessionID(for: tool)
+        let candidateIDs = sessionsByID.values
+            .filter { candidate in
+                candidate.sessionID != sessionID
+                    && candidate.tool == tool
+                    && (candidate.sessionID == fallbackID || Self.isPlaceholderSessionID(candidate.sessionID))
+            }
+            .sorted(by: Self.preferred(lhs:rhs:))
+            .map(\.sessionID)
 
-        session.hasObservedRunning = session.hasObservedRunning || fallbackSession.hasObservedRunning
-        session.artifactLink = session.artifactLink ?? fallbackSession.artifactLink
-        session.text = session.text ?? fallbackSession.text
-        session.transientTextVisibleUntil = session.transientTextVisibleUntil ?? fallbackSession.transientTextVisibleUntil
-        session.trackedPID = session.trackedPID ?? fallbackSession.trackedPID
-        session.taskProgress = session.taskProgress ?? fallbackSession.taskProgress
-        if session.subagents == nil {
-            session.subagents = fallbackSession.subagents
-            session.subagentsRefreshedAt = fallbackSession.subagentsRefreshedAt
+        for candidateID in candidateIDs {
+            guard let fallbackSession = sessionsByID[candidateID] else {
+                continue
+            }
+            session.hasObservedRunning = session.hasObservedRunning || fallbackSession.hasObservedRunning
+            session.artifactLink = session.artifactLink ?? fallbackSession.artifactLink
+            session.text = session.text ?? fallbackSession.text
+            session.transientTextVisibleUntil = session.transientTextVisibleUntil ?? fallbackSession.transientTextVisibleUntil
+            session.trackedPID = session.trackedPID ?? fallbackSession.trackedPID
+            session.taskProgress = session.taskProgress ?? fallbackSession.taskProgress
+            if session.subagents == nil {
+                session.subagents = fallbackSession.subagents
+                session.subagentsRefreshedAt = fallbackSession.subagentsRefreshedAt
+            }
+            session.agentLaunchSnapshot = session.agentLaunchSnapshot ?? fallbackSession.agentLaunchSnapshot
+            if session.shellActivityState == .unknown {
+                session.shellActivityState = fallbackSession.shellActivityState
+            }
+            sessionsByID.removeValue(forKey: candidateID)
         }
-        session.agentLaunchSnapshot = session.agentLaunchSnapshot ?? fallbackSession.agentLaunchSnapshot
-        if session.shellActivityState == .unknown {
-            session.shellActivityState = fallbackSession.shellActivityState
-        }
-        sessionsByID.removeValue(forKey: fallbackSessionID)
     }
 
     private mutating func applyPID(_ payload: AgentStatusPayload, now: Date) {
@@ -750,6 +757,10 @@ struct PaneAgentReducerState: Equatable, Sendable {
             if session.state == .idle || session.state == .unresolvedStop {
                 session.state = .starting
                 session.interruptedTurn = false
+            }
+            if let payloadSessionID = normalized(payload.sessionID),
+               !Self.isPlaceholderSessionID(payloadSessionID) {
+                mergeFallbackSession(into: &session, for: tool, excluding: sessionID)
             }
             session.tool = tool
             session.origin = maxOrigin(session.origin, payload.origin)
@@ -1006,11 +1017,19 @@ struct PaneAgentReducerState: Equatable, Sendable {
         }
 
         if let sessionID = sessionsByID.values
-            .filter({ $0.tool == tool && $0.sessionID != fallbackSessionID(for: tool) })
+            .filter({ $0.tool == tool && $0.sessionID != fallbackSessionID(for: tool) && !Self.isPlaceholderSessionID($0.sessionID) })
             .sorted(by: Self.preferred(lhs:rhs:))
             .first?
             .sessionID {
             return sessionID
+        }
+
+        if let placeholderSessionID = sessionsByID.values
+            .filter({ $0.tool == tool && Self.isPlaceholderSessionID($0.sessionID) })
+            .sorted(by: Self.preferred(lhs:rhs:))
+            .first?
+            .sessionID {
+            return placeholderSessionID
         }
 
         return fallbackSessionID(for: tool)
@@ -1018,6 +1037,11 @@ struct PaneAgentReducerState: Equatable, Sendable {
 
     private func fallbackSessionID(for tool: AgentTool) -> String {
         "pane-\(tool.displayName.lowercased())"
+    }
+
+    static func isPlaceholderSessionID(_ sessionID: String) -> Bool {
+        sessionID.hasPrefix("zentty-placeholder-")
+            || sessionID.hasPrefix("zentty-hermes-placeholder-")
     }
 
     private func normalized(_ value: String?) -> String? {

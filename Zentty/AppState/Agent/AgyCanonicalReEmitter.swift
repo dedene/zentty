@@ -40,9 +40,23 @@ enum AgyCanonicalReEmitter: HookCanonicalReEmitter {
         var emissions: [String] = []
 
         switch hookEventName {
-        case "sessionstart", "session_start", "start", "preinvocation", "pre_invocation":
+        case "sessionstart", "session_start", "start":
             if let sessionID = resolveSessionID(in: jsonObject) {
                 emissions.append(sessionStartEnvelope(
+                    sessionID: sessionID,
+                    cwd: resolveCWD(in: jsonObject)
+                ))
+            }
+
+        case "preinvocation", "pre_invocation":
+            // PreInvocation fires before every model call (turn start and
+            // post-tool roundtrips). Emit `agent.running` rather than
+            // `session.start`: re-emitting `session.start` downgrades an
+            // active `.running` session back to `.starting`, hiding the
+            // running indicator in the sidebar while still carrying the real
+            // conversation id and working directory.
+            if let sessionID = resolveSessionID(in: jsonObject) {
+                emissions.append(runningEnvelope(
                     sessionID: sessionID,
                     cwd: resolveCWD(in: jsonObject)
                 ))
@@ -122,6 +136,19 @@ enum AgyCanonicalReEmitter: HookCanonicalReEmitter {
         var object: [String: Any] = [
             "version": 1,
             "event": "session.start",
+            "agent": ["name": "Antigravity"],
+            "session": ["id": sessionID],
+        ]
+        if let cwd {
+            object["context"] = ["workingDirectory": cwd]
+        }
+        return serialize(object)
+    }
+
+    private static func runningEnvelope(sessionID: String, cwd: String?) -> String {
+        var object: [String: Any] = [
+            "version": 1,
+            "event": "agent.running",
             "agent": ["name": "Antigravity"],
             "session": ["id": sessionID],
         ]

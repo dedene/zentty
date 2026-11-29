@@ -2482,6 +2482,187 @@ final class PaneAgentReducerTests: XCTestCase {
         XCTAssertEqual(reducerState.sessionsByID, before)
     }
 
+    func test_agy_placeholder_session_is_superseded_and_stop_transitions_to_idle() throws {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var reducerState = PaneAgentReducerState()
+        let placeholderID = "zentty-placeholder-5406d1f4-7163-4e1d-a3bb-82df2a62efa1"
+        let conversationID = "d896dd79-ad13-4ad6-88a7-a073f768f281"
+        let environment: [String: String] = [
+            "ZENTTY_WINDOW_ID": "window-main",
+            "ZENTTY_WORKLANE_ID": "worklane-main",
+            "ZENTTY_PANE_ID": "pane-agy",
+            "ZENTTY_AGY_PID": "61438",
+        ]
+
+        func applyAgyHook(
+            event: String? = nil,
+            json: String,
+            at offset: TimeInterval
+        ) throws {
+            let data = Data(json.utf8)
+            let primaryPayloads = try AgentEventBridge.agyAdapter(
+                data: data,
+                defaultEventName: event,
+                environment: environment
+            )
+            for payload in primaryPayloads {
+                reducerState.apply(payload, now: start.addingTimeInterval(offset))
+            }
+            for canonical in AgyCanonicalReEmitter.reEmissions(forHookPayload: data) {
+                let canonicalPayloads = try AgentEventBridge.makePayloads(
+                    from: AgentEventBridge.parseInput(Data(canonical.utf8)),
+                    environment: environment
+                )
+                for payload in canonicalPayloads {
+                    reducerState.apply(payload, now: start.addingTimeInterval(offset + 0.002))
+                }
+            }
+        }
+
+        // Pre-launch bootstrap emits a placeholder session (even if a legacy
+        // launcher also emitted `.running`, the real conversationId must
+        // supersede and evict it).
+        try applyAgyHook(
+            json: """
+            {"version":1,"event":"session.start","agent":{"name":"Antigravity","pid":61438},"session":{"id":"\(placeholderID)"},"context":{"launch":{"arguments":["--print","hello"]}}}
+            """,
+            at: 0
+        )
+        XCTAssertEqual(reducerState.reducedStatus(now: start)?.state, .starting)
+        XCTAssertEqual(reducerState.reducedStatus(now: start)?.sessionID, placeholderID)
+
+        // Real SessionStart arrives with agy's conversationId.
+        try applyAgyHook(
+            event: "session-start",
+            json: """
+            {"hookEventName":"SessionStart","conversationId":"\(conversationID)","cwd":"/tmp/repo"}
+            """,
+            at: 1
+        )
+        XCTAssertNil(reducerState.sessionsByID[placeholderID], "real conversationId must supersede placeholder")
+        XCTAssertEqual(reducerState.sessionsByID.keys.sorted(), [conversationID])
+        XCTAssertEqual(reducerState.reducedStatus(now: start.addingTimeInterval(1.1))?.state, .starting)
+        XCTAssertEqual(reducerState.reducedStatus(now: start.addingTimeInterval(1.1))?.agentLaunchSnapshot?.arguments, ["--print", "hello"])
+
+        // PreInvocation starts the turn; canonical re-emission must keep it
+        // `.running` (not downgrade back to `.starting`).
+        try applyAgyHook(
+            event: "prompt-submit",
+            json: """
+            {"hookEventName":"PreInvocation","conversationId":"\(conversationID)","cwd":"/tmp/repo","invocationNum":0}
+            """,
+            at: 2
+        )
+        XCTAssertEqual(reducerState.reducedStatus(now: start.addingTimeInterval(2.1))?.state, .running)
+
+        // Tool call + follow-up PreInvocation stay `.running`.
+        try applyAgyHook(
+            event: "pre-tool-use",
+            json: """
+            {"hookEventName":"PreToolUse","conversationId":"\(conversationID)","cwd":"/tmp/repo","toolCall":{"name":"run_command","args":{"CommandLine":"printf ok"}}}
+            """,
+            at: 3
+        )
+        try applyAgyHook(
+            event: "post-tool-use",
+            json: """
+            {"hookEventName":"PostToolUse","conversationId":"\(conversationID)","cwd":"/tmp/repo","toolCall":{"name":"run_command","args":{"CommandLine":"printf ok"}}}
+            """,
+            at: 4
+        )
+        try applyAgyHook(
+            event: "prompt-submit",
+            json: """
+            {"hookEventName":"PreInvocation","conversationId":"\(conversationID)","cwd":"/tmp/repo","invocationNum":1}
+            """,
+            at: 5
+        )
+        XCTAssertEqual(reducerState.reducedStatus(now: start.addingTimeInterval(5.1))?.state, .running)
+
+        // Stop with fullyIdle: true ends the turn and transitions to `.idle`.
+        try applyAgyHook(
+            event: "stop",
+            json: """
+            {"hookEventName":"Stop","conversationId":"\(conversationID)","cwd":"/tmp/repo","fullyIdle":true,"terminationReason":"NO_TOOL_CALL"}
+            """,
+            at: 6
+        )
+        let stoppedStatus = reducerState.reducedStatus(now: start.addingTimeInterval(6.1))
+        XCTAssertEqual(stoppedStatus?.state, .idle)
+        XCTAssertEqual(stoppedStatus?.sessionID, conversationID)
+        XCTAssertEqual(stoppedStatus?.trackedPID, 61438)
+
+        // Second turn in the same interactive session goes back to `.running`,
+        // then returns cleanly to `.idle`.
+        try applyAgyHook(
+            event: "prompt-submit",
+            json: """
+            {"hookEventName":"PreInvocation","conversationId":"\(conversationID)","cwd":"/tmp/repo","invocationNum":2}
+            """,
+            at: 7
+        )
+        XCTAssertEqual(reducerState.reducedStatus(now: start.addingTimeInterval(7.1))?.state, .running)
+
+        try applyAgyHook(
+            event: "stop",
+            json: """
+            {"hookEventName":"Stop","conversationId":"\(conversationID)","cwd":"/tmp/repo","fullyIdle":true,"terminationReason":"NO_TOOL_CALL"}
+            """,
+            at: 8
+        )
+        XCTAssertEqual(reducerState.reducedStatus(now: start.addingTimeInterval(8.1))?.state, .idle)
+
+        // Exiting agy after an idle turn clears the session cleanly instead of
+        // turning a stale placeholder into `.unresolvedStop`.
+        reducerState.sweep(now: start.addingTimeInterval(9), isProcessAlive: { _ in false })
+        XCTAssertNil(reducerState.reducedStatus(now: start.addingTimeInterval(9)))
+        XCTAssertTrue(reducerState.sessionsByID.isEmpty)
+    }
+
+    func test_running_agy_placeholder_is_evicted_when_real_conversation_stops() {
+        let now = Date(timeIntervalSince1970: 500)
+        var reducerState = PaneAgentReducerState()
+        let placeholderID = "zentty-placeholder-cbec30aa-f6c2-4b1c-aa7f-f6569c2e0c1d"
+        let realID = "1a76f2ce-99c8-4d6e-863b-0e8236232003"
+
+        reducerState.apply(
+            AgentStatusPayload(
+                worklaneID: WorklaneID("worklane-main"),
+                paneID: PaneID("pane-agy"),
+                state: .running,
+                origin: .explicitHook,
+                toolName: "Antigravity",
+                text: nil,
+                lifecycleEvent: .update,
+                sessionID: placeholderID,
+                artifactKind: nil,
+                artifactLabel: nil,
+                artifactURL: nil
+            ),
+            now: now
+        )
+        reducerState.apply(
+            AgentStatusPayload(
+                worklaneID: WorklaneID("worklane-main"),
+                paneID: PaneID("pane-agy"),
+                state: .idle,
+                origin: .explicitHook,
+                toolName: "Antigravity",
+                text: nil,
+                lifecycleEvent: .update,
+                sessionID: realID,
+                artifactKind: nil,
+                artifactLabel: nil,
+                artifactURL: nil
+            ),
+            now: now.addingTimeInterval(1)
+        )
+
+        XCTAssertNil(reducerState.sessionsByID[placeholderID])
+        XCTAssertEqual(reducerState.reducedStatus(now: now.addingTimeInterval(1))?.sessionID, realID)
+        XCTAssertEqual(reducerState.reducedStatus(now: now.addingTimeInterval(1))?.state, .idle)
+    }
+
     private func claudePayload(
         state: PaneAgentState,
         sessionID: String,

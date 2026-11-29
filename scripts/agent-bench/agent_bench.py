@@ -3392,7 +3392,6 @@ class LaunchPlanner:
         placeholder_session_id = "zentty-placeholder-" + str(uuid.uuid4())
         launch_context = json.dumps({"launch": {"arguments": arguments}}, separators=(",", ":"))
         prelaunch = '{"version":1,"event":"session.start","agent":{"name":"Antigravity","pid":"__ZENTTY_SELF_PID__"},"session":{"id":"' + placeholder_session_id + '"},"context":' + launch_context + "}"
-        running = '{"version":1,"event":"agent.running","agent":{"name":"Antigravity","pid":"__ZENTTY_SELF_PID__"},"session":{"id":"' + placeholder_session_id + '"},"context":' + launch_context + "}"
         return self._launch_plan(
             executable,
             arguments,
@@ -3403,7 +3402,6 @@ class LaunchPlanner:
             },
             prelaunch=[
                 {"subcommand": "agent-event", "arguments": ["--adapter=agy"], "standardInput": prelaunch},
-                {"subcommand": "agent-event", "arguments": ["--adapter=agy"], "standardInput": running},
             ],
         )
 
@@ -3455,6 +3453,8 @@ def agent_from_adapter(
         normalized = str(agent_name.get("name") or "").strip().lower().replace(" ", "")
         if normalized == "claudecode":
             return "claude"
+        if normalized == "antigravity":
+            return "agy"
         if normalized == "opencode":
             return "opencode"
         # Grok Build (xAI) — Claude Code compatible; may self-report as "Grok", "Grok Build", "xAI Grok", etc.
