@@ -324,6 +324,44 @@ final class PaneMoveHostedTests: XCTestCase {
         assertNoSeededPaneClosed()
     }
 
+    func test_a_move_waits_while_a_pane_is_being_dragged() throws {
+        let one = try makeWorkspace()[0]
+        let strip = one.rootViewControllerForTesting.appCanvasViewForTesting.paneStripView
+        strip.beginPaneDragForTesting(paneID: PaneID("a2"), cursorInStrip: CGPoint(x: strip.bounds.midX, y: strip.bounds.midY))
+        XCTAssertTrue(strip.isDragActive)
+        let busy = workspaceView()
+
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+        }
+        assertView(busy, "straight after the refusal")
+
+        strip.cancelPaneDragForTesting()
+        wait(for: [expectation(for: NSPredicate { _, _ in !strip.isDragActive }, evaluatedWith: nil)], timeout: 5)
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_move_waits_while_a_divider_is_being_dragged() throws {
+        let one = try makeWorkspace()[0]
+        let strip = one.rootViewControllerForTesting.appCanvasViewForTesting.paneStripView
+        let firstColumn = try XCTUnwrap(one.worklaneStore.activeWorklane?.paneStripState.columns.first?.id)
+        _ = try XCTUnwrap(strip.beginDividerDragForTesting(
+            .column(afterColumnID: firstColumn),
+            locationInDividerView: CGPoint(x: 4, y: 2)
+        ))
+        XCTAssertTrue(strip.isDividerDragActive)
+        let busy = workspaceView()
+
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+        }
+        assertView(busy, "straight after the refusal")
+
+        strip.cancelDividerDragForTesting()
+        XCTAssertFalse(strip.isDividerDragActive)
+        assertNoSeededPaneClosed()
+    }
+
     func test_a_move_into_a_window_with_a_worklane_preview_open_is_refused() throws {
         let windows = try makeWorkspace()
         let (one, two) = (windows[0], windows[1])
