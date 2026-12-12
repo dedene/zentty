@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import XCTest
 @testable import Zentty
 
@@ -113,6 +114,27 @@ final class PaneMoveHostedTests: XCTestCase {
         XCTAssertEqual(one.rootViewControllerForTesting.focusedPaneIDForTesting, PaneID("a1"))
         assertKeyboard(in: one, goesTo: "a1")
         assertWindowShows(one, worklane: "wl_a", panes: ["a1", "a2", "b2"])
+        assertNoSeededPaneClosed()
+    }
+
+    /// The keyboard stays with the pane that has it when another pane leaves
+    /// the worklane on screen.
+    func test_a_move_out_of_the_active_worklane_keeps_keyboard_focus_with_the_pane_that_has_it() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+        assertKeyboard(in: one, goesTo: "a1")
+
+        try send(["--to-worklane", "wl_b"], from: "a2", in: one, worklane: "wl_a")
+        settle("window rendered", delay: 0.3)
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a1"] }
+            window.edit("wl_b") { $0.paneIDs.append("a2") }
+        }
+        assertView(expected)
+        XCTAssertEqual(one.rootViewControllerForTesting.focusedPaneIDForTesting, PaneID("a1"))
+        assertWindowShows(one, worklane: "wl_a", panes: ["a1"], keyboardTo: "a1")
         assertNoSeededPaneClosed()
     }
 
@@ -630,6 +652,7 @@ final class PaneMoveHostedTests: XCTestCase {
         let windows = try makeWorkspace()
         let (one, two) = (windows[0], windows[1])
         let before = workspaceView()
+        assertKeyboard(in: one, goesTo: "a1")
         assertKeyboard(in: two, goesTo: "x1")
         let runtime = try XCTUnwrap(adapters[PaneID("b2")])
 
@@ -647,8 +670,8 @@ final class PaneMoveHostedTests: XCTestCase {
         }
         assertView(expected)
         XCTAssertEqual(two.rootViewControllerForTesting.focusedPaneIDForTesting, PaneID("x1"))
-        assertKeyboard(in: two, goesTo: "x1")
-        assertWindowShows(two, worklane: "wl_x", panes: ["x1", "x2", "b2"])
+        assertWindowShows(one, worklane: "wl_a", panes: ["a1", "a2"], keyboardTo: "a1")
+        assertWindowShows(two, worklane: "wl_x", panes: ["x1", "x2", "b2"], keyboardTo: "x1")
         assertNoSeededPaneClosed()
         assertSameRuntime(runtime, for: "b2")
     }
@@ -906,6 +929,184 @@ final class PaneMoveHostedTests: XCTestCase {
         )
         XCTAssertEqual(workspaceView()[two.key]?.worklanes["wl_y"]?.focusedPaneID, "b2")
         assertNoSeededPaneClosed()
+    }
+
+    // MARK: - Calls after the move, through the server
+
+    /// A pane token is bound to the window and worklane its pane was in when
+    /// its shell started, and the server checks it after it resolves the
+    /// target. What a moved pane can still do is therefore decided there, so
+    /// these requests go through the server's own socket and validation.
+    func test_after_a_move_within_a_window_only_a_request_without_selectors_reaches_the_pane() throws {
+        let one = try makeWorkspace()[0]
+        let (server, socket) = try startServer()
+        let old = environment(of: "b2", in: one, worklane: "wl_b", server: server)
+
+        let moved = try sendThroughServer(.paneMove, ["--to-worklane", "wl_c"], environment: old, to: socket)
+        XCTAssertTrue(moved.ok, "\(String(describing: moved.error))")
+        settle()
+        XCTAssertEqual(workspaceView()[one.key]?.worklanes["wl_c"]?.paneIDs, ["c1", "b2"])
+
+        let named = try sendThroughServer(.focus, ["--pane-id", "b2"], environment: old, to: socket)
+        XCTAssertFalse(named.ok)
+        XCTAssertEqual(named.error?.code, "invalid_pane_token", "the pre-move token names wl_b")
+        XCTAssertEqual(workspaceView()[one.key]?.activeWorklaneID, "wl_a", "the refused request changed nothing")
+
+        let withoutSelectors = try sendThroughServer(.focus, [], environment: old, to: socket)
+        XCTAssertTrue(withoutSelectors.ok, "\(String(describing: withoutSelectors.error))")
+        XCTAssertEqual(workspaceView()[one.key]?.activeWorklaneID, "wl_c")
+        XCTAssertEqual(workspaceView()[one.key]?.worklanes["wl_c"]?.focusedPaneID, "b2")
+
+        // Listing again gives the new location and a token for it.
+        one.worklaneStore.selectWorklane(id: WorklaneID("wl_a"))
+        let renewed = try sendThroughServer(
+            .focus,
+            ["--pane-id", "b2", "--pane-token", server.paneToken(windowID: one.windowID, worklaneID: WorklaneID("wl_c"), paneID: PaneID("b2"))],
+            environment: old,
+            to: socket
+        )
+        XCTAssertTrue(renewed.ok, "\(String(describing: renewed.error))")
+        XCTAssertEqual(workspaceView()[one.key]?.activeWorklaneID, "wl_c")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_after_a_move_to_another_window_only_a_request_without_selectors_reaches_the_pane() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let (server, socket) = try startServer()
+        let old = environment(of: "b2", in: one, worklane: "wl_b", server: server)
+
+        let moved = try sendThroughServer(.paneMove, ["--to-worklane", "wl_y"], environment: old, to: socket)
+        XCTAssertTrue(moved.ok, "\(String(describing: moved.error))")
+        settle()
+        XCTAssertEqual(workspaceView()[two.key]?.worklanes["wl_y"]?.paneIDs, ["y1", "b2"])
+
+        let named = try sendThroughServer(.focus, ["--pane-id", "b2"], environment: old, to: socket)
+        XCTAssertEqual(named.error?.code, "pane_not_found", "the environment names the window the pane left")
+        let namedWithWindow = try sendThroughServer(
+            .focus, ["--window-id", two.key, "--pane-id", "b2"], environment: old, to: socket
+        )
+        XCTAssertEqual(namedWithWindow.error?.code, "invalid_pane_token", "and its token names the old location")
+        XCTAssertEqual(workspaceView()[two.key]?.activeWorklaneID, "wl_x", "the refused requests changed nothing")
+
+        let withoutSelectors = try sendThroughServer(.focus, [], environment: old, to: socket)
+        XCTAssertTrue(withoutSelectors.ok, "\(String(describing: withoutSelectors.error))")
+        XCTAssertEqual(workspaceView()[two.key]?.activeWorklaneID, "wl_y")
+        XCTAssertEqual(workspaceView()[two.key]?.worklanes["wl_y"]?.focusedPaneID, "b2")
+
+        two.worklaneStore.selectWorklane(id: WorklaneID("wl_x"))
+        let renewed = try sendThroughServer(
+            .focus,
+            [
+                "--window-id", two.key, "--pane-id", "b2",
+                "--pane-token", server.paneToken(windowID: two.windowID, worklaneID: WorklaneID("wl_y"), paneID: PaneID("b2")),
+            ],
+            environment: old,
+            to: socket
+        )
+        XCTAssertTrue(renewed.ok, "\(String(describing: renewed.error))")
+        XCTAssertEqual(workspaceView()[two.key]?.activeWorklaneID, "wl_y")
+        assertNoSeededPaneClosed()
+    }
+
+    /// The environment a pane's shell was started with.
+    private func environment(
+        of pane: String,
+        in window: MainWindowController,
+        worklane: String,
+        server: AgentIPCServer
+    ) -> [String: String] {
+        [
+            "ZENTTY_WINDOW_ID": window.key,
+            "ZENTTY_WORKLANE_ID": worklane,
+            "ZENTTY_PANE_ID": pane,
+            "ZENTTY_PANE_TOKEN": server.paneToken(
+                windowID: window.windowID, worklaneID: WorklaneID(worklane), paneID: PaneID(pane)
+            ),
+        ]
+    }
+
+    private func startServer() throws -> (AgentIPCServer, String) {
+        // Short and outside NSTemporaryDirectory(): `sockaddr_un` paths are capped at 104 bytes.
+        let directory = URL(fileURLWithPath: "/tmp", isDirectory: true)
+            .appendingPathComponent("zt-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let server = AgentIPCServer(
+            authentication: AgentIPCAuthentication(secret: "pane-move-hosted-test-secret"),
+            instanceID: "panemovetest",
+            baseRuntimeDirectory: directory
+        )
+        addTeardownBlock {
+            server.stop()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        return (server, try XCTUnwrap(server.startIfNeeded(), "server failed to start"))
+    }
+
+    /// One `.pane` request over the socket, answered by the server's own token
+    /// check and handlers. The round trip runs off the main thread, which the
+    /// server needs free to resolve the target on the main actor.
+    private func sendThroughServer(
+        _ subcommand: PaneIPCSubcommand,
+        _ arguments: [String],
+        environment: [String: String],
+        to socketPath: String
+    ) throws -> AgentIPCResponse {
+        let request = AgentIPCRequest(
+            kind: .pane, arguments: arguments, standardInput: nil, environment: environment,
+            expectsResponse: true, subcommand: subcommand.rawValue
+        )
+        let answered = expectation(description: "server answered")
+        let outcome = ServerAnswer()
+        DispatchQueue.global().async {
+            outcome.result = Result { try Self.roundTrip(request, to: socketPath) }
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 10)
+        return try XCTUnwrap(outcome.result, "no answer from the server").get()
+    }
+
+    private final class ServerAnswer: @unchecked Sendable {
+        var result: Result<AgentIPCResponse, Error>?
+    }
+
+    /// Writes one request line and reads one response line.
+    private nonisolated static func roundTrip(_ request: AgentIPCRequest, to socketPath: String) throws -> AgentIPCResponse {
+        let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { throw POSIXError(.EIO) }
+        defer { close(descriptor) }
+
+        var timeout = timeval(tv_sec: 8, tv_usec: 0)
+        _ = setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let path = socketPath.utf8CString
+        guard path.count <= MemoryLayout.size(ofValue: address.sun_path) else { throw POSIXError(.ENAMETOOLONG) }
+        _ = withUnsafeMutablePointer(to: &address.sun_path.0) { pointer in
+            path.withUnsafeBufferPointer { memcpy(pointer, $0.baseAddress, $0.count) }
+        }
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard connected == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+
+        var payload = try JSONEncoder().encode(request)
+        payload.append(UInt8(ascii: "\n"))
+        let written = payload.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
+        guard written == payload.count else { throw POSIXError(.EIO) }
+
+        var received = Data()
+        var buffer = [UInt8](repeating: 0, count: 4_096)
+        while !received.contains(UInt8(ascii: "\n")) {
+            let count = Darwin.read(descriptor, &buffer, buffer.count)
+            guard count > 0 else { break }
+            received.append(buffer, count: count)
+        }
+        let line = received.prefix { $0 != UInt8(ascii: "\n") }
+        return try JSONDecoder().decode(AgentIPCResponse.self, from: Data(line))
     }
 
     // MARK: - Fixture
