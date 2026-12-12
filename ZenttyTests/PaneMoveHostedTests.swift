@@ -886,6 +886,7 @@ final class PaneMoveHostedTests: XCTestCase {
             )
         }
         settle("worklanes seeded", delay: 0.2)
+        waitForFocusHistoryToCommit()
         return controllers
     }
 
@@ -957,6 +958,20 @@ final class PaneMoveHostedTests: XCTestCase {
         wait(for: [settled], timeout: 3.0)
     }
 
+    /// Waits until no window has a focus change waiting out its debounce, so a
+    /// view taken now holds everything that happened so far and a later
+    /// difference in `history` or `pendingFocusEntry` was made by what the test did.
+    private func waitForFocusHistoryToCommit() {
+        let windows = delegate?.windowControllersForTesting ?? []
+        wait(
+            for: [expectation(
+                for: NSPredicate { _, _ in windows.allSatisfy { $0.worklaneStore.focusHistoryController.pendingReference == nil } },
+                evaluatedWith: nil
+            )],
+            timeout: 5
+        )
+    }
+
     /// Opens an overlay that owns `pane`, as `zentty overlay` does, and lets it mount.
     private func openOverlay(
         in window: MainWindowController,
@@ -971,6 +986,7 @@ final class PaneMoveHostedTests: XCTestCase {
             )
         ).id
         settle("overlay mounted", delay: 0.3)
+        waitForFocusHistoryToCommit()
         return overlayID
     }
 
@@ -1090,6 +1106,9 @@ final class PaneMoveHostedTests: XCTestCase {
             var worklanes: [String: Worklane]
             var readyPaneIDs: Set<String>
             var history: PaneFocusHistory
+            /// The entry waiting out the debounce: a move that recorded a focus
+            /// change shows up here for 0.5 s before it reaches `history`.
+            var pendingFocusEntry: WorklaneStore.PaneReference?
 
             mutating func edit(_ id: String, _ body: (inout Worklane) -> Void) {
                 guard var worklane = worklanes[id] else {
@@ -1145,6 +1164,12 @@ final class PaneMoveHostedTests: XCTestCase {
             if a.history != e.history {
                 XCTFail("\(label)\(name(windowID)) focus history changed", file: file, line: line)
             }
+            if a.pendingFocusEntry != e.pendingFocusEntry {
+                XCTFail(
+                    "\(label)\(name(windowID)) focus history entry pending \(String(describing: a.pendingFocusEntry)), expected \(String(describing: e.pendingFocusEntry))",
+                    file: file, line: line
+                )
+            }
             for worklaneID in Set(a.worklanes.keys).union(e.worklanes.keys).sorted() where a.worklanes[worklaneID] != e.worklanes[worklaneID] {
                 XCTFail(
                     "\(label)\(name(windowID)) \(worklaneID) is \(String(describing: a.worklanes[worklaneID])), expected \(String(describing: e.worklanes[worklaneID]))",
@@ -1170,7 +1195,8 @@ final class PaneMoveHostedTests: XCTestCase {
                 readyPaneIDs: Set(store.worklanes.flatMap { worklane in
                     worklane.auxiliaryStateByPaneID.filter { $0.value.raw.showsReadyStatus }.map(\.key.rawValue)
                 }),
-                history: store.focusHistoryController.history
+                history: store.focusHistoryController.history,
+                pendingFocusEntry: store.focusHistoryController.pendingReference
             )
         }
         return WorkspaceView(windows: windows)
