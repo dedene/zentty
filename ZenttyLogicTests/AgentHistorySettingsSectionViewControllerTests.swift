@@ -50,6 +50,20 @@ final class AgentHistorySettingsSectionViewControllerTests: AppKitTestCase {
         XCTAssertGreaterThan(controller.measuredContentHeight(), 0)
     }
 
+    func test_source_rows_give_label_stack_nonzero_width_after_layout() throws {
+        let controller = makeController(backend: FakeAgentHistoryControl())
+        controller.view.frame = NSRect(x: 0, y: 0, width: 620, height: 700)
+        controller.view.layoutSubtreeIfNeeded()
+
+        XCTAssertFalse(controller.sourceRows.isEmpty)
+        for row in controller.sourceRows {
+            let stack = try XCTUnwrap(row.agentHistoryDescendant(ofType: NSStackView.self))
+            XCTAssertGreaterThan(stack.frame.width, 100, "source row label stack collapsed for \(row.agent)")
+            let titleLabel = try XCTUnwrap(stack.arrangedSubviews.first as? NSTextField)
+            XCTAssertGreaterThan(titleLabel.frame.width, 0, "title label collapsed for \(row.agent)")
+        }
+    }
+
     func test_status_switch_and_summary_reflect_status() {
         let backend = FakeAgentHistoryControl()
         let controller = makeController(backend: backend)
