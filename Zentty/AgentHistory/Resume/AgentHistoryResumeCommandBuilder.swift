@@ -41,7 +41,7 @@ enum AgentHistoryResumeCommandBuilder {
     static let forbiddenFlagTokens: [String] = [
         "--dangerously", "--permission-mode", "--allow-dangerously", "bypass", "--yolo", "--full-auto",
         "--sandbox", "-a ", "--ask-for-approval", "approval_policy", "sandbox_mode", "--settings",
-        "--config-dir", "-p ", "--profile", "CODEX_HOME", "GROK_HOME",
+        "--config-dir", "-p ", "--profile", "CODEX_HOME", "GROK_HOME", "KIRO_HOME",
     ]
 
     private static let modelPattern = #"^[A-Za-z0-9][A-Za-z0-9._:@+/\[\]-]{0,127}$"#
@@ -129,6 +129,9 @@ enum AgentHistoryResumeCommandBuilder {
         case .grok:
             if let model { arguments += ["-m", model] }
             if let effort { arguments += ["--reasoning-effort", effort] }
+        case .kiro:
+            if let model { arguments += ["--model", model] }
+            if let effort { arguments += ["--effort", effort] }
         case .opencode:
             // Only the v1 CLI's `--model provider/model` is known; v2 and unknown get no flags (V2).
             let isV1 = generation?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "v1"
@@ -188,6 +191,8 @@ enum AgentHistoryResumeCommandBuilder {
             return ["none", "minimal", "low", "medium", "high", "xhigh"]
         case .grok:
             return ["low", "medium", "high"]
+        case .kiro:
+            return ["low", "medium", "high", "xhigh", "max"]
         case .opencode:
             return []
         }

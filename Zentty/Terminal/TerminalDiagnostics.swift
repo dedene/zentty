@@ -583,6 +583,8 @@ final class TerminalDiagnostics: @unchecked Sendable {
             return "devin"
         case .muse:
             return "muse"
+        case .kiro:
+            return "kiro"
         case .smallHarness:
             return "small-harness"
         case .custom(let name):

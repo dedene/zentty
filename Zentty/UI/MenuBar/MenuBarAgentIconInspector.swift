@@ -28,6 +28,7 @@ enum MenuBarAgentIconInspector {
         .hermes,
         .vibe,
         .muse,
+        .kiro,
         .smallHarness,
         .custom("Custom Agent"),
     ] + AgentManifestRegistry.provider().manifests.map { .custom($0.displayName) }

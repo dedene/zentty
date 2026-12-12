@@ -20,6 +20,7 @@ final class AgentHistoryResumeCommandBuilderTests: XCTestCase {
         case .codex: defaultID = "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
         case .grok: defaultID = "6f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f"
         case .opencode: defaultID = "ses_abc123XYZ"
+        case .kiro: defaultID = "sess_93b913ac-a394-48ae-a4eb-6073c6816b01"
         }
         return AgentHistoryResumeSource(
             sessionRowID: 1,
@@ -242,7 +243,7 @@ final class AgentHistoryResumeCommandBuilderTests: XCTestCase {
         XCTAssertEqual(AgentHistoryResumeCommandBuilder.forbiddenFlagTokens, [
             "--dangerously", "--permission-mode", "--allow-dangerously", "bypass", "--yolo", "--full-auto",
             "--sandbox", "-a ", "--ask-for-approval", "approval_policy", "sandbox_mode", "--settings",
-            "--config-dir", "-p ", "--profile", "CODEX_HOME", "GROK_HOME",
+            "--config-dir", "-p ", "--profile", "CODEX_HOME", "GROK_HOME", "KIRO_HOME",
         ])
     }
 

@@ -121,6 +121,15 @@ final class AgentStatusSupportTests: XCTestCase {
         XCTAssertNotEqual(AgentTool.resolveKnown(named: "museum"), .muse)
     }
 
+    func test_agent_tool_recognizes_kiro_for_explicit_and_known_tool_resolution() {
+        XCTAssertEqual(AgentTool.resolve(named: "kiro"), .kiro)
+        XCTAssertEqual(AgentTool.resolve(named: "kiro-cli"), .kiro)
+        XCTAssertEqual(AgentTool.resolve(named: "Kiro"), .kiro)
+        XCTAssertEqual(AgentTool.resolveKnown(named: "kiro-cli"), .kiro)
+        XCTAssertEqual(AgentTool.resolveKnown(named: "Kiro"), .kiro)
+        XCTAssertNotEqual(AgentTool.resolveKnown(named: "kirocrew"), .kiro)
+    }
+
     func test_agent_tool_recognizes_small_harness_for_explicit_and_known_tool_resolution() {
         XCTAssertEqual(AgentTool.resolve(named: "small-harness"), .smallHarness)
         XCTAssertEqual(AgentTool.resolve(named: "Small Harness"), .smallHarness)
@@ -531,7 +540,7 @@ final class AgentStatusSupportTests: XCTestCase {
         let bundle = try XCTUnwrap(Bundle(url: bundleRoot))
         XCTAssertEqual(
             AgentStatusHelper.wrapperDirectoryPaths(in: bundle),
-            ["amp", "claude", "codex", "copilot", "cursor", "droid", "gemini", "grok", "kimi", "opencode", "pi", "omp", "agy", "vibe", "devin", "muse", "small-harness"].map {
+            ["amp", "claude", "codex", "copilot", "cursor", "droid", "gemini", "grok", "kimi", "opencode", "pi", "omp", "agy", "vibe", "devin", "muse", "kiro", "small-harness"].map {
                 binURL.appendingPathComponent($0, isDirectory: true).path
             }
         )
@@ -11902,6 +11911,7 @@ final class AgentStatusSupportTests: XCTestCase {
             ("vibe", "mistral-vibe"),
             ("devin", "devin"),
             ("muse", "muse"),
+            ("kiro", "kiro-cli"),
             ("small-harness", "small-harness"),
         ]
     }

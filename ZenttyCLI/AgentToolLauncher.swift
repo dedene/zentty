@@ -236,6 +236,20 @@ struct AgentToolLauncher {
                 return "muse early-exit flag: \(flag)"
             }
             return nil
+        case .kiro:
+            if environment["ZENTTY_KIRO_HOOKS_DISABLED"] == "1" {
+                return "ZENTTY_KIRO_HOOKS_DISABLED=1"
+            }
+            // Only bare `kiro-cli` and `kiro-cli chat` launch agent sessions;
+            // all other top-level subcommands (`login`, `settings`, `mcp`,
+            // `agent`, `whoami`, `integrations`, …) pass straight through.
+            if let subcommand = arguments.first, Self.isKiroPassthroughSubcommand(subcommand) {
+                return "kiro passthrough subcommand: \(subcommand)"
+            }
+            if let flag = arguments.first(where: { Self.kiroEarlyExitFlags.contains(Self.optionName($0)) }) {
+                return "kiro early-exit flag: \(flag)"
+            }
+            return nil
         case .smallHarness:
             if environment["ZENTTY_SMALL_HARNESS_HOOKS_DISABLED"] == "1" {
                 return "ZENTTY_SMALL_HARNESS_HOOKS_DISABLED=1"
@@ -353,6 +367,15 @@ struct AgentToolLauncher {
     static let museEarlyExitFlags: Set<String> = [
         "--help", "-h", "--version", "-V",
     ]
+
+    static let kiroEarlyExitFlags: Set<String> = [
+        "--help", "-h", "--version", "-V", "--list-models",
+        "-l", "--list-sessions", "-d", "--delete-session", "--sessions",
+    ]
+
+    private static func isKiroPassthroughSubcommand(_ argument: String) -> Bool {
+        !argument.hasPrefix("-") && argument != "chat"
+    }
 
     static let smallHarnessPassthroughSubcommands: Set<String> = [
         "completions",
@@ -608,6 +631,8 @@ struct AgentToolLauncher {
             return "Devin"
         case .muse:
             return "Muse Code"
+        case .kiro:
+            return "Kiro"
         case .smallHarness:
             return "Small Harness"
         case .manifest(let id):
@@ -644,6 +669,7 @@ struct AgentToolLauncher {
             "ZENTTY_VIBE_HOOKS_DISABLED",
             "ZENTTY_DEVIN_HOOKS_DISABLED",
             "ZENTTY_MUSE_HOOKS_DISABLED",
+            "ZENTTY_KIRO_HOOKS_DISABLED",
             "ZENTTY_SMALL_HARNESS_HOOKS_DISABLED",
             "ZENTTY_CODEX_NOTIFY_DISABLED",
             // Agent-teams panes: the Claude plan repeats the teams switch in
@@ -656,6 +682,7 @@ struct AgentToolLauncher {
             "HERMES_HOME",
             "KIMI_CODE_HOME",
             "KIMI_SHARE_DIR",
+            "KIRO_HOME",
             "TBH_MANAGED_HOOKS_PATH",
             "XDG_CONFIG_HOME",
             "XDG_STATE_HOME",
@@ -729,6 +756,15 @@ struct AgentToolLauncher {
                 return EnvironmentPatch(set: [:], unset: ["TBH_MANAGED_HOOKS_PATH"])
             }
             return EnvironmentPatch()
+        case .kiro:
+            // A bypassed launch inside a Zentty-launched kiro-cli would
+            // otherwise inherit the parent's KIRO_HOME overlay; a user-set
+            // KIRO_HOME stays.
+            if let inherited = environment["KIRO_HOME"]?.nonEmpty,
+               ZenttyRuntimePaths.isRuntimeOverlayPath(inherited) {
+                return EnvironmentPatch(set: [:], unset: ["KIRO_HOME"])
+            }
+            return EnvironmentPatch()
         case .amp, .codex, .copilot, .cursor, .droid, .gemini, .kimi, .opencode, .pi, .omp, .grok, .agy, .hermes, .vibe, .devin, .manifest:
             return EnvironmentPatch()
         }
@@ -776,6 +812,8 @@ struct AgentToolLauncher {
             // The `muse` launcher script execs its versioned binary in place,
             // so this PID stays the agent process.
             environmentPatch.set["ZENTTY_MUSE_PID"] = "\(getpid())"
+        case .kiro:
+            environmentPatch.set["ZENTTY_KIRO_PID"] = "\(getpid())"
         case .smallHarness:
             environmentPatch.set["ZENTTY_SMALL_HARNESS_PID"] = "\(getpid())"
         case .opencode, .pi, .omp, .manifest:

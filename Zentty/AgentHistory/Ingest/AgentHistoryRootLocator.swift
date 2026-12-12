@@ -8,6 +8,7 @@ import Foundation
 ///   `~/.claude*` directory with `projects/` (e.g. `~/.claudex`), deduplicated by canonical path.
 /// - Codex: `$CODEX_HOME` unless it points into Zentty's launch cache, else `~/.codex`.
 /// - Grok: `$GROK_HOME`, else `~/.grok`.
+/// - Kiro: `$KIRO_HOME` unless it points into Zentty's runtime overlay, else `~/.kiro`.
 /// - opencode: `$XDG_DATA_HOME/opencode` (absolute only), else `~/.local/share/opencode`.
 ///
 /// Missing roots are omitted from the `*Roots()` results but still listed by `candidatePaths(for:)`,
@@ -31,7 +32,7 @@ struct AgentHistoryRootLocator {
     }
 
     func allRoots() -> [AgentHistorySourceRoot] {
-        claudeRoots() + codexRoots() + grokRoots() + openCodeRoots()
+        claudeRoots() + codexRoots() + grokRoots() + openCodeRoots() + kiroRoots()
     }
 
     func roots(for agent: AgentHistoryAgent) -> [AgentHistorySourceRoot] {
@@ -42,6 +43,8 @@ struct AgentHistoryRootLocator {
             return codexRoots()
         case .grok:
             return grokRoots()
+        case .kiro:
+            return kiroRoots()
         case .opencode:
             return openCodeRoots()
         }
@@ -79,6 +82,10 @@ struct AgentHistoryRootLocator {
         singleRoot(agent: .grok, path: grokPath(), defaultPath: homePath(".grok"))
     }
 
+    func kiroRoots() -> [AgentHistorySourceRoot] {
+        singleRoot(agent: .kiro, path: kiroPath(), defaultPath: homePath(".kiro"))
+    }
+
     func openCodeRoots() -> [AgentHistorySourceRoot] {
         singleRoot(agent: .opencode, path: openCodePath(), defaultPath: defaultOpenCodePath)
     }
@@ -93,6 +100,8 @@ struct AgentHistoryRootLocator {
             paths = [codexPath()]
         case .grok:
             paths = [grokPath()]
+        case .kiro:
+            paths = [kiroPath()]
         case .opencode:
             paths = [openCodePath()]
         }
@@ -112,6 +121,14 @@ struct AgentHistoryRootLocator {
 
     private func grokPath() -> String {
         configuredPath("GROK_HOME") ?? homePath(".grok")
+    }
+
+    private func kiroPath() -> String {
+        if let configured = configuredPath("KIRO_HOME"),
+           !AgentLaunchBootstrap.isZenttyRuntimeHomePath(configured) {
+            return configured
+        }
+        return homePath(".kiro")
     }
 
     private func openCodePath() -> String {
