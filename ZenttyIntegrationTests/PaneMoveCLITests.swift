@@ -135,7 +135,7 @@ final class PaneMoveCLITests: XCTestCase {
 
         let move = try runCLI(["pane", "move", "--help"])
         XCTAssertEqual(move.status, 0)
-        for word in ["--to-worklane", "--follow", "overlays", "ZENTTY_WORKLANE_ID"] {
+        for word in ["--to-worklane", "--follow", "--pane-id", "overlays", "ZENTTY_WORKLANE_ID"] {
             XCTAssertTrue(move.stdout.contains(word), "\(word) missing from:\n\(move.stdout)")
         }
     }
