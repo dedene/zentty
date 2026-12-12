@@ -158,6 +158,43 @@ final class PaneMoveHostedTests: XCTestCase {
         assertView(before)
     }
 
+    // MARK: - A worklane emptied by the move
+
+    func test_when_the_active_worklane_empties_the_destination_takes_over_with_its_own_focus() throws {
+        let one = try makeWorkspace(windowOne: [Spec("wl_a", ["a1"]), Spec("wl_b", ["b1", "b2"]), Spec("wl_c", ["c1"])])[0]
+        let before = workspaceView()
+
+        try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.worklanes.removeValue(forKey: "wl_a")
+            window.order = ["wl_b", "wl_c"]
+            window.activeWorklaneID = "wl_c"
+            window.edit("wl_c") { $0.paneIDs.append("a1") }
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_background_worklane_that_empties_changes_nothing_else() throws {
+        let one = try makeWorkspace(windowOne: [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1"]), Spec("wl_c", ["c1"])])[0]
+        let before = workspaceView()
+
+        try send(["--to-worklane", "wl_c"], from: "b1", in: one, worklane: "wl_b")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.worklanes.removeValue(forKey: "wl_b")
+            window.order = ["wl_a", "wl_c"]
+            window.edit("wl_c") { $0.paneIDs.append("b1") }
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+    }
+
     // MARK: - New worklane
 
     func test_new_moves_the_pane_to_a_new_worklane_and_prints_its_id() throws {
@@ -489,6 +526,35 @@ final class PaneMoveHostedTests: XCTestCase {
         assertSameRuntime(runtime, for: "a1")
     }
 
+    /// The source window keeps its fallback from before this command: when the
+    /// worklane on screen empties, it shows its first worklane.
+    func test_when_the_active_worklane_of_the_source_window_empties_it_shows_its_first_worklane() throws {
+        let windows = try makeWorkspace(
+            windowOne: [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1"]), Spec("wl_c", ["c1"])],
+            windowOneActive: "wl_b"
+        )
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+        XCTAssertEqual(before[one.key]?.activeWorklaneID, "wl_b")
+
+        try send(["--to-worklane", "wl_y"], from: "b1", in: one, worklane: "wl_b")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.worklanes.removeValue(forKey: "wl_b")
+            window.order = ["wl_a", "wl_c"]
+            window.activeWorklaneID = "wl_a"
+            window.readyPaneIDs.remove("b1")
+        }
+        expected.edit(two.key) { window in
+            window.edit("wl_y") { $0.paneIDs.append("b1") }
+            window.readyPaneIDs.insert("b1")
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+    }
+
     func test_moving_the_last_pane_of_a_window_closes_that_window_and_keeps_the_pane_alive() throws {
         let windows = try makeWorkspace(windowTwo: [Spec("wl_x", ["x1"])])
         let (one, two) = (windows[0], windows[1])
@@ -608,7 +674,8 @@ final class PaneMoveHostedTests: XCTestCase {
     private func makeWorkspace(
         windowOne: [Spec] = [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1", "b2"]), Spec("wl_c", ["c1"])],
         windowTwo: [Spec] = [Spec("wl_x", ["x1", "x2"]), Spec("wl_y", ["y1"])],
-        windowThree: [Spec]? = nil
+        windowThree: [Spec]? = nil,
+        windowOneActive: String? = nil
     ) throws -> [MainWindowController] {
         NSApp.mainMenu = nil
         let delegate = AppDelegate(runtimeRegistryFactory: { [weak self] in
@@ -633,10 +700,11 @@ final class PaneMoveHostedTests: XCTestCase {
             // Closing the last window quits the app; the test host must survive tearDown.
             controller.requestApplicationTermination = {}
         }
-        for (controller, windowSpecs) in zip(controllers, specs) {
+        for (index, (controller, windowSpecs)) in zip(controllers, specs).enumerated() {
+            let active = index == 0 ? windowOneActive ?? windowSpecs.first?.id : windowSpecs.first?.id
             controller.rootViewControllerForTesting.replaceWorklanes(
                 windowSpecs.map(worklaneState),
-                activeWorklaneID: windowSpecs.first.map { WorklaneID($0.id) }
+                activeWorklaneID: active.map { WorklaneID($0) }
             )
         }
         settle("worklanes seeded", delay: 0.2)
