@@ -189,8 +189,13 @@ enum PaneMoveIPCHandler {
             targetWorklaneID: worklaneID,
             activatesTarget: follow
         ) else {
-            // The worklane was found a moment ago on this same actor, so this
-            // cannot happen; if it does, the pane goes back rather than being lost.
+            // The destination refuses only a worklane it does not have
+            // (`acceptCrossWindowPane`, then `insertExtractedPane`), and
+            // `resolveDestination` found it in this same synchronous call on
+            // the main actor, so only a store subscriber reacting to the
+            // extract could have removed it. The pane then goes back to the
+            // window it left rather than being lost; if that window has no
+            // worklane left either, `putBack` says so and the fault is logged.
             logger.fault("pane move: worklane \(worklaneID.rawValue, privacy: .public) vanished after the pane left its window")
             if !putBack(extracted.payload, runtime: extracted.runtime, into: source, worklane: sourceWorklaneID) {
                 logger.fault("pane move: pane \(paneID.rawValue, privacy: .public) could not be put back in its window")
@@ -204,8 +209,7 @@ enum PaneMoveIPCHandler {
 
     /// The destination did not take a pane that already left its window: puts
     /// it back, so its terminal is never dropped. Returns whether it is back.
-    @discardableResult
-    static func putBack(
+    private static func putBack(
         _ payload: WorklaneStore.ExtractedPanePayload,
         runtime: PaneRuntime?,
         into source: MainWindowController,
