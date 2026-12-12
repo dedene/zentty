@@ -87,6 +87,47 @@ final class MovedPaneRoutingTests: XCTestCase {
         XCTAssertEqual(one.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_a")).count, 0)
     }
 
+    // MARK: - Pane selectors
+
+    func test_pane_index_from_a_moved_pane_counts_in_the_worklane_it_is_in_now() throws {
+        let (one, _) = try makeWindows()
+        let old = environment(of: "a1", in: one, worklane: "wl_a")
+
+        let beforeMove = try send(
+            pane: .focus,
+            ["--pane-index", "2", "--pane-token", token(for: "a2", in: one, worklane: "wl_a")],
+            environment: old
+        )
+        XCTAssertTrue(beforeMove.ok, "\(String(describing: beforeMove.error))")
+        XCTAssertEqual(focus(in: one), ["wl_a", "a2"])
+
+        move("a1", from: one, to: one, worklane: "wl_b")
+        let afterMove = try send(
+            pane: .focus,
+            ["--pane-index", "1", "--pane-token", token(for: "b1", in: one, worklane: "wl_b")],
+            environment: old
+        )
+
+        XCTAssertTrue(afterMove.ok, "\(String(describing: afterMove.error))")
+        XCTAssertEqual(focus(in: one), ["wl_b", "b1"])
+    }
+
+    func test_pane_id_from_a_pane_moved_to_another_window_resolves_in_that_window() throws {
+        let (one, two) = try makeWindows()
+        let old = environment(of: "a1", in: one, worklane: "wl_a")
+        move("a1", from: one, to: two, worklane: "wl_x")
+        two.worklaneStore.selectWorklane(id: WorklaneID("wl_y"))
+
+        let answer = try send(
+            pane: .focus,
+            ["--pane-id", "x1", "--pane-token", token(for: "x1", in: two, worklane: "wl_x")],
+            environment: old
+        )
+
+        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
+        XCTAssertEqual(focus(in: two), ["wl_x", "x1"])
+    }
+
     // MARK: - Fixture
 
     /// Window one: wl_a (a1, a2), wl_b (b1), wl_c (c1). Window two: wl_x (x1), wl_y (y1).
@@ -154,12 +195,20 @@ final class MovedPaneRoutingTests: XCTestCase {
             "ZENTTY_WINDOW_ID": window.windowIDForTesting.rawValue,
             "ZENTTY_WORKLANE_ID": worklane,
             "ZENTTY_PANE_ID": pane,
-            "ZENTTY_PANE_TOKEN": authentication.token(
-                windowID: window.windowIDForTesting,
-                worklaneID: WorklaneID(worklane),
-                paneID: PaneID(pane)
-            ),
+            "ZENTTY_PANE_TOKEN": token(for: pane, in: window, worklane: worklane),
         ]
+    }
+
+    /// The token `zentty list panes --include-control-token` hands out for a pane at this location.
+    private func token(for pane: String, in window: MainWindowController, worklane: String) -> String {
+        authentication.token(windowID: window.windowIDForTesting, worklaneID: WorklaneID(worklane), paneID: PaneID(pane))
+    }
+
+    /// A window's active worklane and the pane focused in it.
+    private func focus(in window: MainWindowController) -> [String] {
+        let store = window.worklaneStore
+        let focusedPaneID = store.worklanes.first { $0.id == store.activeWorklaneID }?.focusedPaneID
+        return [store.activeWorklaneID.rawValue, focusedPaneID?.rawValue ?? "none"]
     }
 
     private func settle(_ description: String, delay: TimeInterval = 0.1) {
@@ -185,6 +234,21 @@ final class MovedPaneRoutingTests: XCTestCase {
             try? FileManager.default.removeItem(at: directory)
         }
         socketPath = try XCTUnwrap(server.startIfNeeded(), "server failed to start")
+    }
+
+    private func send(
+        pane subcommand: PaneIPCSubcommand,
+        _ arguments: [String],
+        environment: [String: String]
+    ) throws -> AgentIPCResponse {
+        try send(AgentIPCRequest(
+            kind: .pane,
+            arguments: arguments,
+            standardInput: nil,
+            environment: environment,
+            expectsResponse: true,
+            subcommand: subcommand.rawValue
+        ))
     }
 
     private func send(tmux subcommand: String, _ arguments: [String], environment: [String: String]) throws -> AgentIPCResponse {
