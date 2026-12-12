@@ -156,12 +156,12 @@ enum PaneIPCSubcommand: String {
     /// renames, notifications, and scripted input leave focus alone.
     var focusesTarget: Bool {
         switch self {
-        case .split, .grid, .focus, .close, .resize, .layout, .paneFork, .paneMove:
+        case .split, .grid, .focus, .close, .resize, .layout, .paneFork:
             return true
         case .overlayOpen, .overlayList, .overlayShow, .overlayClose, .list, .notify,
              .worklaneColor, .worklaneRename, .paneRename, .theme, .send, .sendKey, .read,
              .paneFloat, .paneDock, .panePip, .paneMinimize, .paneRestore,
-             .floatNew, .floatList, .floatHide, .floatShow:
+             .floatNew, .floatList, .floatHide, .floatShow, .paneMove:
             return false
         }
     }
@@ -172,10 +172,10 @@ enum PaneIPCSubcommand: String {
         switch self {
         case .notify, .overlayOpen, .overlayList, .overlayShow, .overlayClose, .paneFork, .send, .sendKey, .read,
              .paneFloat, .paneDock, .panePip, .paneMinimize, .paneRestore,
-             .floatNew, .floatList, .floatHide, .floatShow:
+             .floatNew, .floatList, .floatHide, .floatShow, .paneMove:
             return true
         case .split, .grid, .list, .focus, .close, .resize, .layout,
-             .worklaneColor, .worklaneRename, .paneRename, .theme, .paneMove:
+             .worklaneColor, .worklaneRename, .paneRename, .theme:
             return false
         }
     }

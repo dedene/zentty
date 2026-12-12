@@ -1289,6 +1289,8 @@ final class AgentIPCServer: @unchecked Sendable {
             return "unknown_key"
         case let error as HistoryIPCError:
             return error.ipcCode
+        case let error as PaneMoveIPCError:
+            return error.ipcCode
         default:
             return "internal_error"
         }

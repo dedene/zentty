@@ -22,6 +22,7 @@ enum PaneMoveIPCError: LocalizedError, Equatable {
     case emptyValue(String)
     case repeatedOption(String)
     case unexpectedArgument(String)
+    /// `state` is `floating`, `picture-in-picture` or `minimized`.
     case notAStripPane(paneID: String, state: String)
     case busy
     case worklaneNotFound(String)
@@ -29,12 +30,49 @@ enum PaneMoveIPCError: LocalizedError, Equatable {
     case notMoved(paneID: String)
 
     var errorDescription: String? {
-        nil
+        switch self {
+        case .missingDestination:
+            "Missing --to-worklane. Pass a worklane ID, or 'new'."
+        case .missingValue(let option):
+            "Missing value for \(option)."
+        case .emptyValue(let option):
+            "Empty value for \(option)."
+        case .repeatedOption(let option):
+            "Repeated option: \(option)."
+        case .unexpectedArgument(let argument):
+            "Unexpected argument: \(argument)."
+        case .notAStripPane(let paneID, let state):
+            "Pane \(paneID) is \(state); dock it first with 'zentty pane dock \(paneID)'."
+        case .busy:
+            "Zentty is in the middle of a pane drag or worklane preview. Try again once it ends."
+        case .worklaneNotFound(let worklaneID):
+            "No worklane with id '\(worklaneID)' in any window."
+        case .ambiguousDestination(let worklaneID, let windowIDs):
+            "Worklane '\(worklaneID)' exists in more than one window (\(windowIDs.joined(separator: ", "))), "
+                + "so the destination is ambiguous."
+        case .notMoved(let paneID):
+            "Pane \(paneID) is not in the destination worklane after the move."
+        }
     }
 
     /// The `error.code` of the IPC response.
     var ipcCode: String {
-        "internal_error"
+        switch self {
+        case .missingDestination, .missingValue, .emptyValue:
+            "missing_value"
+        case .repeatedOption, .unexpectedArgument:
+            "unexpected_argument"
+        case .notAStripPane:
+            "pane_not_movable"
+        case .busy:
+            "busy"
+        case .worklaneNotFound:
+            "worklane_not_found"
+        case .ambiguousDestination:
+            "worklane_ambiguous"
+        case .notMoved:
+            "move_failed"
+        }
     }
 }
 
@@ -48,11 +86,56 @@ struct PaneMoveIPCOptions: Equatable, Sendable {
     var follow: Bool = false
 
     var isNewWorklane: Bool {
-        false
+        destination == PaneMoveIPC.newWorklane
     }
 
+    /// Strict: an unknown or repeated option, or a missing or empty value, is
+    /// an error rather than something to skip.
     static func parse(arguments: [String]) throws -> PaneMoveIPCOptions {
-        PaneMoveIPCOptions(destination: "")
+        var target: String?
+        var destination: String?
+        var follow = false
+        var index = 0
+        while index < arguments.count {
+            let argument = arguments[index]
+            switch argument {
+            case "--target":
+                guard target == nil else {
+                    throw PaneMoveIPCError.repeatedOption(argument)
+                }
+                target = try value(after: argument, in: arguments, at: index)
+                index += 2
+            case "--to-worklane":
+                guard destination == nil else {
+                    throw PaneMoveIPCError.repeatedOption(argument)
+                }
+                destination = try value(after: argument, in: arguments, at: index)
+                index += 2
+            case "--follow":
+                guard !follow else {
+                    throw PaneMoveIPCError.repeatedOption(argument)
+                }
+                follow = true
+                index += 1
+            default:
+                throw PaneMoveIPCError.unexpectedArgument(argument)
+            }
+        }
+        guard let destination else {
+            throw PaneMoveIPCError.missingDestination
+        }
+        return PaneMoveIPCOptions(target: target, destination: destination, follow: follow)
+    }
+
+    private static func value(after option: String, in arguments: [String], at index: Int) throws -> String {
+        guard arguments.indices.contains(index + 1) else {
+            throw PaneMoveIPCError.missingValue(option)
+        }
+        let value = arguments[index + 1]
+        guard !value.isEmpty else {
+            throw PaneMoveIPCError.emptyValue(option)
+        }
+        return value
     }
 
     func arguments() -> [String] {
