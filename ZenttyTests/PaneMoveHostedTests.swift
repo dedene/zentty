@@ -371,6 +371,35 @@ final class PaneMoveHostedTests: XCTestCase {
         assertNoSeededPaneClosed()
     }
 
+    /// The only tile of a worklane with a float is not "alone": `new` moves the
+    /// tile, and the float stays in the worklane it was in, which stays on screen.
+    func test_new_for_the_only_tile_of_a_worklane_with_a_float_leaves_the_float_behind() throws {
+        let one = try makeWorkspace(windowOne: [Spec("wl_a", ["a1"]), Spec("wl_b", ["b1", "b2"]), Spec("wl_c", ["c1"])])[0]
+        let floatID = try XCTUnwrap(one.worklaneStore.newFloat(
+            request: TerminalSessionRequest(workingDirectory: "/tmp"),
+            canvas: one.rootViewControllerForTesting.appCanvasViewForTesting.floatLayerView.bounds,
+            lifetime: .persistent
+        ), "the float opens in the active worklane")
+        settle("float mounted", delay: 0.3)
+        let before = workspaceView()
+        XCTAssertEqual(before[one.key]?.worklanes["wl_a"]?.paneIDs, ["a1", floatID.rawValue])
+        let float = try XCTUnwrap(adapters[floatID])
+
+        let result = try send(["--to-worklane", "new"], from: "a1", in: one, worklane: "wl_a")
+        settle("window rendered", delay: 0.3)
+
+        let newID = try XCTUnwrap(result.stdout).trimmingCharacters(in: .whitespacesAndNewlines)
+        let after = try XCTUnwrap(workspaceView()[one.key])
+        XCTAssertNotEqual(newID, "wl_a")
+        XCTAssertEqual(after.worklanes[newID]?.paneIDs, ["a1"])
+        XCTAssertEqual(after.worklanes["wl_a"]?.paneIDs, [floatID.rawValue])
+        XCTAssertEqual(after.worklanes["wl_a"]?.focusedPaneID, before[one.key]?.worklanes["wl_a"]?.focusedPaneID)
+        XCTAssertEqual(after.activeWorklaneID, "wl_a")
+        XCTAssertEqual(float.closeCount, 0, "the float keeps running")
+        XCTAssertTrue(adapters[floatID] === float)
+        assertNoSeededPaneClosed()
+    }
+
     // MARK: - Panes that are not in the strip
 
     func test_floating_pip_and_minimized_panes_are_refused_with_the_command_that_brings_them_back() throws {
