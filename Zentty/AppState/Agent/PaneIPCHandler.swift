@@ -138,6 +138,7 @@ enum PaneIPCSubcommand: String {
     case floatList = "float-list"
     case floatHide = "float-hide"
     case floatShow = "float-show"
+    case paneMove = "pane-move"
 
     /// The mode change a `pane float|dock|pip|minimize|restore` request asks for.
     var floatAction: PaneFloatAction? {
@@ -160,7 +161,7 @@ enum PaneIPCSubcommand: String {
         case .overlayOpen, .overlayList, .overlayShow, .overlayClose, .list, .notify,
              .worklaneColor, .worklaneRename, .paneRename, .theme, .send, .sendKey, .read,
              .paneFloat, .paneDock, .panePip, .paneMinimize, .paneRestore,
-             .floatNew, .floatList, .floatHide, .floatShow:
+             .floatNew, .floatList, .floatHide, .floatShow, .paneMove:
             return false
         }
     }
@@ -171,7 +172,7 @@ enum PaneIPCSubcommand: String {
         switch self {
         case .notify, .overlayOpen, .overlayList, .overlayShow, .overlayClose, .paneFork, .send, .sendKey, .read,
              .paneFloat, .paneDock, .panePip, .paneMinimize, .paneRestore,
-             .floatNew, .floatList, .floatHide, .floatShow:
+             .floatNew, .floatList, .floatHide, .floatShow, .paneMove:
             return true
         case .split, .grid, .list, .focus, .close, .resize, .layout,
              .worklaneColor, .worklaneRename, .paneRename, .theme:
@@ -606,6 +607,13 @@ enum PaneIPCHandler {
                 request: request,
                 target: target,
                 windowController: windowController
+            )
+        case .paneMove:
+            return try PaneMoveIPCHandler.handle(
+                request: request,
+                target: target,
+                windowController: windowController,
+                appDelegate: appDelegate
             )
         }
     }

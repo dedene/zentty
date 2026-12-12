@@ -1,5 +1,25 @@
 import CoreGraphics
 
+/// A worklane's own keyboard focus, set aside while a moved tile joins it
+/// without activating it (`zentty pane move`) and put back afterwards. The
+/// strip and float insertions always focus the tile they place.
+private struct SetAsideFocus {
+    let stripPaneID: PaneID?
+    let floatID: PaneID?
+
+    init(of worklane: WorklaneState) {
+        stripPaneID = worklane.paneStripState.focusedPaneID
+        floatID = worklane.focusedFloatID
+    }
+
+    func restore(in worklane: inout WorklaneState) {
+        if let stripPaneID {
+            worklane.paneStripState.focusPane(id: stripPaneID)
+        }
+        worklane.focusedFloatID = floatID
+    }
+}
+
 extension WorklaneStore {
 
     // MARK: - Same-Worklane Reorder
@@ -168,12 +188,16 @@ extension WorklaneStore {
     func transferPaneToWorklane(
         paneID: PaneID,
         targetWorklaneID: WorklaneID,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
         transferPaneToWorklane(
             paneID: paneID,
             targetWorklaneID: targetWorklaneID,
             atPaneIndex: nil,
+            sourceWorklaneID: sourceWorklaneID,
+            activatesTarget: activatesTarget,
             singleColumnWidth: singleColumnWidth
         )
     }
@@ -182,12 +206,15 @@ extension WorklaneStore {
         paneID: PaneID,
         targetWorklaneID: WorklaneID,
         atPaneIndex flatPaneIndex: Int?,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
-        guard let sourceIndex = worklanes.firstIndex(where: { $0.id == activeWorklaneID }),
+        let sourceID = sourceWorklaneID ?? activeWorklaneID
+        guard let sourceIndex = worklanes.firstIndex(where: { $0.id == sourceID }),
               let targetIndex = worklanes.firstIndex(where: { $0.id == targetWorklaneID }),
               sourceIndex != targetIndex else {
-            if targetWorklaneID == activeWorklaneID {
+            if targetWorklaneID == activeWorklaneID, sourceID == activeWorklaneID {
                 transferPaneWithinActiveWorklane(
                     paneID: paneID,
                     atPaneIndex: flatPaneIndex,
@@ -217,6 +244,7 @@ extension WorklaneStore {
         worklanes[sourceIndex] = sourceWorklane
 
         var targetWorklane = worklanes[targetIndex]
+        let keptFocus = activatesTarget ? nil : SetAsideFocus(of: targetWorklane)
         let targetColumnCount = targetWorklane.paneStripState.columns.count
         let insertWidth = targetColumnCount == 0
             ? max(1, singleColumnWidth)
@@ -257,12 +285,15 @@ extension WorklaneStore {
         if let auxiliaryState {
             targetWorklane.auxiliaryStateByPaneID[paneID] = auxiliaryState
         }
-        // The moved tile takes focus in the target, even over a focused float.
-        targetWorklane.focusedFloatID = nil
+        if let keptFocus {
+            keptFocus.restore(in: &targetWorklane)
+        } else {
+            // The moved tile takes focus in the target, even over a focused float.
+            targetWorklane.focusedFloatID = nil
+        }
 
         worklanes[targetIndex] = targetWorklane
 
-        let sourceWorklaneID = sourceWorklane.id
         // Floats keep a worklane alive after its last tile leaves.
         let sourceIsEmpty = !sourceWorklane.hasLivePanes
         if !sourceIsEmpty {
@@ -270,17 +301,29 @@ extension WorklaneStore {
         }
 
         if sourceIsEmpty, worklanes.count > 1 {
-            worklanes.remove(at: worklanes.firstIndex(where: { $0.id == sourceWorklaneID })!)
+            worklanes.remove(at: worklanes.firstIndex(where: { $0.id == sourceID })!)
         }
 
-        activeWorklaneID = targetWorklaneID
+        // A worklane that was on screen and just emptied hands the view to
+        // the target even when the caller did not ask to follow the pane.
+        // Overlay floats keep `hasLivePanes` true until the notification below
+        // closes or moves them, but they never keep a worklane alive: judge the
+        // source by its persistent panes, or `reconcileOverlayFloats` removes it
+        // and hands the view to a neighbour instead.
+        if activatesTarget || (!sourceWorklane.hasPersistentPanes && sourceID == activeWorklaneID) {
+            activeWorklaneID = targetWorklaneID
+        }
         refreshLastFocusedLocalWorkingDirectory()
 
         if sourceIsEmpty {
             notify(.worklaneListChanged)
         } else {
-            notify(.paneStructure(sourceWorklaneID))
-            notify(.activeWorklaneChanged)
+            notify(.paneStructure(sourceID))
+            if activatesTarget {
+                notify(.activeWorklaneChanged)
+            } else {
+                notify(.paneStructure(targetWorklaneID))
+            }
         }
     }
 
@@ -288,11 +331,15 @@ extension WorklaneStore {
 
     func transferPaneToNewWorklane(
         paneID: PaneID,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
         transferPaneToNewWorklane(
             paneID: paneID,
-            atIndex: insertionIndexForNewWorklane(anchorWorklaneID: activeWorklaneID),
+            atIndex: insertionIndexForNewWorklane(anchorWorklaneID: sourceWorklaneID ?? activeWorklaneID),
+            sourceWorklaneID: sourceWorklaneID,
+            activatesTarget: activatesTarget,
             singleColumnWidth: singleColumnWidth
         )
     }
@@ -300,10 +347,13 @@ extension WorklaneStore {
     func transferPaneToNewWorklane(
         paneID: PaneID,
         atIndex insertionIndex: Int,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
+        let sourceID = sourceWorklaneID ?? activeWorklaneID
         // Floats don't move to other worklanes in v1; only tiles do.
-        guard let source = activeWorklane,
+        guard let source = worklanes.first(where: { $0.id == sourceID }),
               source.paneStripState.panes.contains(where: { $0.id == paneID }) else { return }
 
         // Moving a worklane's only pane to a new-worklane slot is just moving
@@ -317,6 +367,11 @@ extension WorklaneStore {
             else { return }
             let clamped = max(0, min(insertionIndex, worklanes.count))
             moveWorklane(id: source.id, toIndex: clamped > fromIndex ? clamped - 1 : clamped)
+            if activatesTarget, source.id != activeWorklaneID {
+                activeWorklaneID = source.id
+                refreshLastFocusedLocalWorkingDirectory()
+                notify(.activeWorklaneChanged)
+            }
             return
         }
 
@@ -332,17 +387,19 @@ extension WorklaneStore {
 
         // transferPaneToWorklane handles notifications. It fires .worklaneListChanged
         // when the source empties (covering both the removal and the addition). When
-        // the source still has panes, it fires .paneStructure + .activeWorklaneChanged,
-        // so we need to also emit .worklaneListChanged for the new worklane addition.
-        let sourceWorklaneID = activeWorklaneID
+        // the source still has panes, it fires .paneStructure (and .activeWorklaneChanged
+        // when activating the target), so we need to also emit .worklaneListChanged for
+        // the new worklane addition.
         transferPaneToWorklane(
             paneID: paneID,
             targetWorklaneID: newWorklaneID,
+            sourceWorklaneID: sourceID,
+            activatesTarget: activatesTarget,
             singleColumnWidth: singleColumnWidth
         )
 
         // If source wasn't removed, transferPaneToWorklane didn't fire .worklaneListChanged
-        if worklanes.contains(where: { $0.id == sourceWorklaneID }) {
+        if worklanes.contains(where: { $0.id == sourceID }) {
             notify(.worklaneListChanged)
         }
     }
@@ -579,11 +636,14 @@ extension WorklaneStore {
     /// into the named target worklane (assumed to live in this store's window).
     /// Appends as a new rightmost column sized to this store's `singleColumnWidth`,
     /// since the source's column width is relative to a different layout context.
+    /// With `activatesTarget: false` the target worklane's own focus stays as
+    /// it was and the active worklane is not changed.
     /// Returns `true` on success; `false` if the target worklane no longer exists.
     @discardableResult
     func insertExtractedPane(
         _ payload: ExtractedPanePayload,
         intoWorklane targetWorklaneID: WorklaneID,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) -> Bool {
         guard let targetIndex = worklanes.firstIndex(where: { $0.id == targetWorklaneID }) else {
@@ -591,6 +651,7 @@ extension WorklaneStore {
         }
 
         var targetWorklane = worklanes[targetIndex]
+        let keptFocus = activatesTarget ? nil : SetAsideFocus(of: targetWorklane)
         let targetColumnCount = targetWorklane.paneStripState.columns.count
         var pane = payload.pane
         let insertWidth = max(1, singleColumnWidth)
@@ -618,14 +679,22 @@ extension WorklaneStore {
                 requestReadyStatusIfNeeded(for: pane.id, in: &targetWorklane)
             }
         }
-        targetWorklane.focusedFloatID = nil
+        if let keptFocus {
+            keptFocus.restore(in: &targetWorklane)
+        } else {
+            targetWorklane.focusedFloatID = nil
+        }
 
         worklanes[targetIndex] = targetWorklane
-        activeWorklaneID = targetWorklaneID
+        if activatesTarget {
+            activeWorklaneID = targetWorklaneID
+        }
         refreshLastFocusedLocalWorkingDirectory()
 
         notify(.paneStructure(targetWorklaneID))
-        notify(.activeWorklaneChanged)
+        if activatesTarget {
+            notify(.activeWorklaneChanged)
+        }
         return true
     }
 

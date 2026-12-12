@@ -1247,7 +1247,9 @@ final class AgentIPCServer: @unchecked Sendable {
         )
     }
 
-    private static func errorCode(for error: Error) -> String {
+    /// Internal so the protocol tests can pin which `error.code` each typed
+    /// error travels as.
+    static func errorCode(for error: Error) -> String {
         switch error {
         case AgentIPCError.invalidMessage:
             return "invalid_message"
@@ -1288,6 +1290,8 @@ final class AgentIPCServer: @unchecked Sendable {
         case PaneKeyNameError.unknownKey:
             return "unknown_key"
         case let error as HistoryIPCError:
+            return error.ipcCode
+        case let error as PaneMoveIPCError:
             return error.ipcCode
         default:
             return "internal_error"

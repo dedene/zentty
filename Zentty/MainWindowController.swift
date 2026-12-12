@@ -1162,6 +1162,47 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         store.selectWorklane(id: store.worklanes[sourceWorklaneIndex].id)
     }
 
+    /// `zentty pane move` to a worklane of this window. The pane's own worklane
+    /// is the source whichever worklane is on screen, and the view stays where
+    /// it is unless `follow` selects the destination.
+    func movePaneToWorklaneFromCLI(
+        paneID: PaneID,
+        from sourceWorklaneID: WorklaneID,
+        to targetWorklaneID: WorklaneID,
+        follow: Bool
+    ) {
+        let store = rootViewController.worklaneStore
+        store.transferPaneToWorklane(
+            paneID: paneID,
+            targetWorklaneID: targetWorklaneID,
+            sourceWorklaneID: sourceWorklaneID,
+            activatesTarget: follow,
+            singleColumnWidth: store.layoutContext.singlePaneWidth
+        )
+    }
+
+    /// `zentty pane move --to-worklane new`: a new worklane, placed relative
+    /// to the pane's own worklane.
+    func movePaneToNewWorklaneFromCLI(
+        paneID: PaneID,
+        from sourceWorklaneID: WorklaneID,
+        follow: Bool
+    ) {
+        let store = rootViewController.worklaneStore
+        store.transferPaneToNewWorklane(
+            paneID: paneID,
+            sourceWorklaneID: sourceWorklaneID,
+            activatesTarget: follow,
+            singleColumnWidth: store.layoutContext.singlePaneWidth
+        )
+    }
+
+    /// A pane drag, divider drag, float gesture or worklane preview owns the
+    /// canvas; commands that reshuffle panes wait until it ends.
+    var isCanvasBusy: Bool {
+        rootViewController.isCanvasBusy
+    }
+
     func extractPaneForCrossWindowTransfer(
         paneID: PaneID
     ) -> (payload: WorklaneStore.ExtractedPanePayload, runtime: PaneRuntime?)? {
@@ -1178,14 +1219,17 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Inserts the pane into the destination worklane, adopts the runtime, then
-    /// publishes the structural changes.
+    /// publishes the structural changes. With `activatesTarget: false` this
+    /// window's active worklane and the destination's focused pane stay as
+    /// they were.
     /// Returns `true` on success. On failure (target worklane gone), neither the
     /// runtime nor the pane state is added — the caller still owns the runtime.
     @discardableResult
     func acceptCrossWindowPane(
         payload: WorklaneStore.ExtractedPanePayload,
         runtime: PaneRuntime?,
-        targetWorklaneID: WorklaneID
+        targetWorklaneID: WorklaneID,
+        activatesTarget: Bool = true
     ) -> Bool {
         let store = rootViewController.worklaneStore
         guard store.worklanes.contains(where: { $0.id == targetWorklaneID }) else {
@@ -1197,6 +1241,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             didInsert = store.insertExtractedPane(
                 payload,
                 intoWorklane: targetWorklaneID,
+                activatesTarget: activatesTarget,
                 singleColumnWidth: store.layoutContext.singlePaneWidth
             )
             // Adopt the runtime inside the batch so it is in place before the
@@ -1208,8 +1253,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
             }
         }
         // `insertExtractedPane` already emits .paneStructure(targetWorklaneID)
-        // and .activeWorklaneChanged; the batch flush delivers exactly those, so
-        // no manual re-emission is needed here anymore.
+        // (and .activeWorklaneChanged when it activates the target); the batch
+        // flush delivers exactly those, so no manual re-emission is needed here
+        // anymore.
         return didInsert
     }
 

@@ -1,6 +1,6 @@
 ---
 name: zentty-cli
-description: Use when an agent is running inside Zentty or needs to discover panes, split or grid layouts, float, minimize or dock panes, open temporary command overlays, focus panes, type into or read other panes, watch agent and pane events, search earlier agent sessions in this project, launch nested coding agents, or notify the user through the Zentty CLI.
+description: Use when an agent is running inside Zentty or needs to discover panes, split or grid layouts, move panes between worklanes, float, minimize or dock panes, open temporary command overlays, focus panes, type into or read other panes, watch agent and pane events, search earlier agent sessions in this project, launch nested coding agents, or notify the user through the Zentty CLI.
 ---
 
 # Zentty CLI
@@ -77,6 +77,21 @@ Common pane actions:
 ```
 
 `pane fork` branches the agent conversation in a pane into a new pane that runs the agent's own fork command, leaving the original running. It opens to the right by default (`--down` or `--worklane` to change that), prints the new pane ID, and fails with a reason when the agent can't fork or hasn't reported a session ID yet.
+
+Move a pane to another worklane, in this window or another one, or to a new worklane:
+
+```bash
+"$ZENTTY" pane move --to-worklane "$WORKLANE_ID"
+"$ZENTTY" pane move --pane-id "$PANE_ID" --pane-token "$PANE_TOKEN" --to-worklane "$WORKLANE_ID" --follow
+NEW_WORKLANE_ID="$("$ZENTTY" pane move --to-worklane new)"
+```
+
+- `--to-worklane` takes an ID from `list worklanes --json` (the `id` field), or `new`, which prints the ID of the worklane the pane is in afterwards. The pane keeps running; its terminal is moved, not restarted.
+- Without `--follow` the user's view stays where it is, with three exceptions: if the pane you move has the focus on screen (which can be the pane you run this from), focus passes to a neighbouring pane; if a move within a window leaves the worklane on screen without panes, the destination worklane is selected instead; and a window that loses the worklane it showed to a move to another window shows its first worklane. `--follow` selects the destination worklane and focuses the moved pane, in another window too; don't pass it unless the user asked to be taken there. No window is raised either way.
+- It fails and changes nothing for a floating, picture-in-picture or minimized pane (`pane dock --pane-id` it first), while the user is dragging or resizing a pane, divider, float or picture-in-picture pane, or previewing worklanes, in either window (retry), and for a worklane ID that no window has or that two or more other windows share. A worklane in the pane's own window wins over the same ID elsewhere.
+- Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and does nothing (overlays and floats opened with `float new --temporary` do not count as panes; with `--follow` it still selects that worklane and focuses the pane). A retry is safe only when you run it inside the pane you move, with no pane argument. From anywhere else, run `list panes --json` again first: an index names whichever pane holds that place now, and the pane's token from before the move only works where the pane was (its ID does not change).
+- Within a window, a pane overlay (`--placement pane`) moves with its pane, and a worklane overlay stays in its worklane (it closes with the worklane when the pane was the last one). Moving a pane to another window closes its pane overlays, leaves its worklane overlays in the source window on the same terms (another pane there holds them, `overlay close` from that pane closes them, and they are not saved with the workspace), and closes the source window when that was its last pane (overlays and `--temporary` floats still open there close with it). Don't do it from inside an overlay of the pane you are moving.
+- After a move, the pane's shell still has the old `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID`, and its pane token stays bound to the old location. Run inside the pane with no pane selector, `pane` commands still reach it. `--pane-id` with a token from before the move is refused (`invalid_pane_token`; after a move to another window, `pane_not_found` unless you also pass `--window-id`): get the new location and token with `list panes --include-control-token --json`. `pane list`, `select pane`, `server` commands and the tmux shim run from inside it use the old location, so don't rely on their answers about "this worklane" after you move your own pane.
 
 Create grids carefully; large grids create many live panes:
 
