@@ -1379,7 +1379,7 @@ enum AgentResumeCommandBuilder {
         return sessionID
     }
 
-    private static func validatedAgySessionID(from sessionID: String) -> String? {
+    static func validatedAgySessionID(from sessionID: String) -> String? {
         // Antigravity session IDs are typical alphanumeric identifiers.
         // The `zentty-placeholder-` prefix is what the launch bootstrap
         // injects before the first real `conversation_id` arrives; it

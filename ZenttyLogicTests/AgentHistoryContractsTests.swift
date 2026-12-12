@@ -262,12 +262,13 @@ final class AgentHistoryContractsTests: XCTestCase {
         XCTAssertEqual(AgentHistoryAgent(tool: .codex), .codex)
         XCTAssertEqual(AgentHistoryAgent(tool: .grok), .grok)
         XCTAssertEqual(AgentHistoryAgent(tool: .openCode), .opencode)
+        XCTAssertEqual(AgentHistoryAgent(tool: .agy), .agy)
         XCTAssertNil(AgentHistoryAgent(tool: .amp))
         XCTAssertNil(AgentHistoryAgent(tool: .gemini))
         XCTAssertNil(AgentHistoryAgent(tool: .pi))
         XCTAssertNil(AgentHistoryAgent(tool: .custom("X")))
         XCTAssertNil(AgentHistoryAgent(tool: .custom("Claude Code")))
-        XCTAssertEqual(AgentHistoryAgent.allCases.map(\.rawValue), ["claude", "codex", "grok", "opencode"])
+        XCTAssertEqual(AgentHistoryAgent.allCases.map(\.rawValue), ["claude", "codex", "grok", "opencode", "agy"])
     }
 
     func test_normalized_session_id_lowercases_uuids_and_rejects_unsafe() {

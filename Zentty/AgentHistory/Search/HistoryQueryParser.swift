@@ -147,6 +147,7 @@ enum HistoryQueryParser {
         ("codex", .codex),
         ("grok", .grok),
         ("opencode", .opencode), ("open-code", .opencode),
+        ("agy", .agy), ("antigravity", .agy),
     ]
 
     static func agent(forOperatorValue value: String) -> AgentHistoryAgent? {

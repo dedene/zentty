@@ -128,7 +128,7 @@ final class AgentHistoryPaletteCoordinatorTests: XCTestCase {
         XCTAssertFalse(AgentHistoryIndexUnavailableView.offersRebuild(.removalsUnreadable, isDiskFullPause: false))
         XCTAssertEqual(
             AgentHistoryNoAgentsView.title,
-            "No conversations from Claude Code, Codex, Grok or OpenCode found on this Mac."
+            "No conversations from Claude Code, Codex, Grok, OpenCode or Antigravity found on this Mac."
         )
     }
 

@@ -145,9 +145,9 @@ final class AgentHistoryConsentTests: XCTestCase {
 
         XCTAssertEqual(model.body, .consent)
         let consent = try XCTUnwrap(model.consent)
-        XCTAssertEqual(consent.rows.map(\.agent), [.claude, .codex, .grok, .opencode])
-        XCTAssertEqual(consent.rows.map(\.isFound), [true, true, false, true])
-        XCTAssertEqual(consent.rows.map(\.isEnabled), [true, true, false, true], "found sources start checked")
+        XCTAssertEqual(consent.rows.map(\.agent), [.claude, .codex, .grok, .opencode, .agy])
+        XCTAssertEqual(consent.rows.map(\.isFound), [true, true, false, true, false])
+        XCTAssertEqual(consent.rows.map(\.isEnabled), [true, true, false, true, false], "found sources start checked")
         XCTAssertEqual(consent.enabledAgents, [.claude, .codex, .opencode])
         XCTAssertFalse(consent.isIndexing)
         XCTAssertTrue(consent.canConfirm)
@@ -186,7 +186,7 @@ final class AgentHistoryConsentTests: XCTestCase {
         XCTAssertEqual(consent.selectedSessionCount, 1284)
         XCTAssertEqual(consent.uncountedAgents, [.opencode])
         let counts = consent.rows.map { consent.countText(for: $0, formatting: formatting) }
-        XCTAssertEqual(counts, ["1,200 sessions", "84 sessions", "Not found", "Found"])
+        XCTAssertEqual(counts, ["1,200 sessions", "84 sessions", "Not found", "Found", "Not found"])
         XCTAssertEqual(consent.confirmTitle(formatting: formatting), "Index 1,284 Sessions")
         XCTAssertTrue(consent.bodyText(formatting: formatting).hasPrefix(
             "Zentty found 1,284 conversations on this Mac, plus the ones in \(AgentHistoryAgent.opencode.displayName)."
