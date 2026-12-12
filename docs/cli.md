@@ -319,7 +319,7 @@ The command fails and changes nothing when:
 - a pane drag, a divider drag, or a worklane preview is in progress. Try again once it ends.
 - no window has the destination worklane, or two other windows both have a worklane with that ID. A worklane in the pane's own window wins over the same ID elsewhere.
 
-Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing, so repeating a move is safe. The CLI gives up on a request after 2 seconds, and the move may have completed by then.
+Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing, so repeating a move is safe. With `--follow` it still selects that worklane and focuses the pane. The CLI gives up on a request after 2 seconds, and the move may have completed by then.
 
 Moving a pane to another window:
 

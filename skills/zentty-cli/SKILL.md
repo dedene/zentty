@@ -89,7 +89,7 @@ NEW_WORKLANE_ID="$("$ZENTTY" pane move --to-worklane new)"
 - `--to-worklane` takes an ID from `list worklanes --json` (the `id` field), or `new`, which prints the ID of the worklane the pane is in afterwards. The pane keeps running; its terminal is moved, not restarted.
 - The user's view does not change unless you pass `--follow`, which selects the destination worklane and focuses the moved pane. Don't pass it unless the user asked to be taken there. No window is raised either way.
 - It fails and changes nothing for a floating, picture-in-picture or minimized pane (`pane dock` it first), while the user is dragging a pane or divider or previewing worklanes (retry), and for a worklane ID that no window has or that two other windows share. A worklane in the pane's own window wins over the same ID elsewhere.
-- Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and does nothing, so you can repeat a move whose result you did not see.
+- Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and does nothing (with `--follow` it still selects that worklane and focuses the pane), so you can repeat a move whose result you did not see.
 - Moving a pane to another window closes its overlays, and closes the source window when that was its last pane. Don't do it from inside an overlay of the pane you are moving.
 - After a move, the pane's shell still has the old `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID`. `pane` commands that name the pane still reach it. `pane list`, `select pane`, `server` commands and the tmux shim run from inside it use the old location, so don't rely on their answers about "this worklane" after you move your own pane.
 

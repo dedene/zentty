@@ -24,7 +24,8 @@ struct PaneMoveCommand: ParsableCommand {
             (a worklane in the pane's own window wins).
 
             Moving a pane to the worklane it is already in, or the only pane of a worklane to 'new', \
-            succeeds and changes nothing, so repeating a move is safe.
+            succeeds and changes nothing, so repeating a move is safe. With --follow it still \
+            selects that worklane and focuses the pane.
 
             Moving a pane to another window closes the pane's overlays, and closes the source \
             window when that was its last pane. A source window that loses the worklane it was \
