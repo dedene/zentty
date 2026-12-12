@@ -1166,7 +1166,7 @@ final class PaneMoveHostedTests: XCTestCase {
         let destination = try XCTUnwrap(workspaceView()[two.key])
         XCTAssertEqual(destination.order, ["wl_x"], "the destination did lose its worklane")
         XCTAssertEqual(destination.worklanes["wl_x"], before[two.key]?.worklanes["wl_x"], "and gained nothing")
-        assertNoSeededPaneClosed()
+        assertNoSeededPaneClosed(except: [PaneID("y1")]) // y1 went with the worklane the test removed
         assertSameRuntime(runtime, for: "a1")
     }
 
@@ -1193,7 +1193,7 @@ final class PaneMoveHostedTests: XCTestCase {
         }
         expected.windows[two.key] = workspaceView()[two.key]
         assertView(expected)
-        assertNoSeededPaneClosed()
+        assertNoSeededPaneClosed(except: [PaneID("y1")]) // y1 went with the worklane the test removed
         assertSameRuntime(runtime, for: "b1")
     }
 
@@ -1665,8 +1665,13 @@ final class PaneMoveHostedTests: XCTestCase {
     }
 
     /// No pane a test seeded had its terminal closed: a move keeps the process.
-    private func assertNoSeededPaneClosed(file: StaticString = #filePath, line: UInt = #line) {
-        for paneID in seededPaneIDs {
+    /// `except` names panes the test itself removed from their window.
+    private func assertNoSeededPaneClosed(
+        except removed: Set<PaneID> = [],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        for paneID in seededPaneIDs where !removed.contains(paneID) {
             XCTAssertEqual(adapters[paneID]?.closeCount ?? 0, 0, "closed \(paneID.rawValue)", file: file, line: line)
         }
     }
