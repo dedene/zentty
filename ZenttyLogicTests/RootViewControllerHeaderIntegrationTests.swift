@@ -508,10 +508,10 @@ final class RootViewControllerHeaderIntegrationTests: AppKitTestCase {
         XCTAssertTrue(controller.view.hitTest(hitPoint) === pullRequestButton)
     }
 
-    func test_root_controller_prefers_terminal_title_when_shell_title_is_pretruncated() {
+    func test_root_controller_prefers_terminal_title_when_shell_title_is_pretruncated() throws {
         let controller = makeController()
         let paneID = PaneID("pane-shell")
-        let homePath = NSHomeDirectory()
+        let projectPath = try makeRepositoryFixture()
 
         controller.replaceWorklanes([
             WorklaneState(
@@ -524,7 +524,7 @@ final class RootViewControllerHeaderIntegrationTests: AppKitTestCase {
                 metadataByPaneID: [
                     paneID: TerminalMetadata(
                         title: "peter@m1-pro-peter:~/Development/Zenjoy/Nimbu/Rails/nim...",
-                        currentWorkingDirectory: "\(homePath)/Development/Zenjoy/Nimbu/Rails/nimbu",
+                        currentWorkingDirectory: projectPath,
                         processName: "zsh"
                     ),
                 ]
@@ -1049,6 +1049,14 @@ final class RootViewControllerHeaderIntegrationTests: AppKitTestCase {
         XCTAssertEqual(labelFrame.minX, expectedMinX, accuracy: 0.001)
         XCTAssertEqual(labelFrame.midY, expectedMidY, accuracy: 0.001)
         XCTAssertGreaterThan(paneView.convert(labelFrame, to: controller.view).minX, sidebarView.frame.maxX)
+    }
+
+    private func makeRepositoryFixture() throws -> String {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zentty-header-integration-" + UUID().uuidString)
+        let project = root.appendingPathComponent("nimbu")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return project.path
     }
 
     private func makeController(
