@@ -1165,6 +1165,8 @@ enum PanePresentationNormalizer {
             return ["devin"].contains(normalized)
         case .muse:
             return ["muse", "muse code", "muse-code"].contains(normalized)
+        case .kiro:
+            return ["kiro", "kiro-cli", "kiro cli"].contains(normalized)
         case .smallHarness:
             return ["small-harness", "small harness", "smallharness"].contains(normalized)
         case .custom(let name):

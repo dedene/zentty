@@ -79,7 +79,7 @@ final class AgentForkCommandBuilderTests: XCTestCase {
     func test_agents_without_a_fork_command_are_not_forkable() {
         let tools: [AgentTool] = [
             .amp, .copilot, .cursor, .gemini, .kimi, .agy, .hermes,
-            .vibe, .devin, .muse, .omp, .smallHarness, .zentty,
+            .vibe, .devin, .muse, .kiro, .omp, .smallHarness, .zentty,
         ]
         for tool in tools {
             XCTAssertFalse(AgentForkCommandBuilder.supportsFork(tool), "\(tool.displayName)")

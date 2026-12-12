@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 enum AgentStatusHelper {
-    private static let wrappedToolNames = ["amp", "claude", "codex", "copilot", "cursor", "droid", "gemini", "grok", "kimi", "opencode", "pi", "omp", "agy", "vibe", "devin", "muse", "small-harness"]
+    private static let wrappedToolNames = ["amp", "claude", "codex", "copilot", "cursor", "droid", "gemini", "grok", "kimi", "opencode", "pi", "omp", "agy", "vibe", "devin", "muse", "kiro", "small-harness"]
     private static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     static func runIfNeeded(arguments: [String], environment: [String: String]) -> Int32? {
@@ -69,6 +69,7 @@ enum AgentStatusHelper {
                     "vibe/mistral-vibe",
                     "devin/devin",
                     "muse/muse",
+                    "kiro/kiro-cli",
                     "small-harness/small-harness",
                     "shared/zentty-agent-wrapper",
                 ],
@@ -91,6 +92,7 @@ enum AgentStatusHelper {
                     "vibe/mistral-vibe",
                     "devin/devin",
                     "muse/muse",
+                    "kiro/kiro-cli",
                     "small-harness/small-harness",
                     "shared/zentty-agent-wrapper",
                 ]

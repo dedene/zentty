@@ -66,6 +66,8 @@ final class AgentIntegrationConsentTests: XCTestCase {
         XCTAssertEqual(AgentBootstrapTool.devin.defaultIntegrationState, .on)
         // Muse uses an ephemeral managed-hooks file under the runtime dir.
         XCTAssertEqual(AgentBootstrapTool.muse.defaultIntegrationState, .on)
+        // Kiro uses an ephemeral KIRO_HOME overlay under the runtime dir.
+        XCTAssertEqual(AgentBootstrapTool.kiro.defaultIntegrationState, .on)
         XCTAssertEqual(AgentBootstrapTool.smallHarness.defaultIntegrationState, .on)
     }
 
@@ -109,6 +111,7 @@ final class AgentIntegrationConsentTests: XCTestCase {
         XCTAssertEqual(AgentIntegrationConsent.gate(for: .codex, storedState: nil, isRestore: true), .proceed)
         XCTAssertEqual(AgentIntegrationConsent.gate(for: .devin, storedState: nil, isRestore: false), .proceed)
         XCTAssertEqual(AgentIntegrationConsent.gate(for: .muse, storedState: nil, isRestore: false), .proceed)
+        XCTAssertEqual(AgentIntegrationConsent.gate(for: .kiro, storedState: nil, isRestore: false), .proceed)
         XCTAssertEqual(AgentIntegrationConsent.gate(for: .smallHarness, storedState: nil, isRestore: true), .proceed)
     }
 

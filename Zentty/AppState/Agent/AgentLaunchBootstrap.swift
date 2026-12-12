@@ -263,6 +263,15 @@ enum AgentLaunchBootstrap {
                 runtimeDirectoryURL: runtimeDirectoryURL,
                 fileManager: fileManager
             )
+        case .kiro:
+            return try kiroPlan(
+                executablePath: executablePath,
+                arguments: request.arguments,
+                environment: environment,
+                target: target,
+                runtimeDirectoryURL: runtimeDirectoryURL,
+                fileManager: fileManager
+            )
         }
     }
 
@@ -2216,6 +2225,8 @@ enum AgentLaunchBootstrap {
             return smallHarnessManagedHookEnvironmentKeys
         case .muse:
             return museInheritedOverlayKeys(environment: environment)
+        case .kiro:
+            return kiroInheritedOverlayKeys(environment: environment)
         case .kimi:
             // A disabled/restore-suppressed launch must still shed a stale
             // overlay home from a pre-fix pane or restore snapshot, or kimi
@@ -2527,7 +2538,7 @@ enum AgentLaunchBootstrap {
         }
     }
 
-    private static func symlinkDirectoryContentsSkipping(
+    static func symlinkDirectoryContentsSkipping(
         from sourceURL: URL,
         to destinationURL: URL,
         skippingNames: Set<String>,

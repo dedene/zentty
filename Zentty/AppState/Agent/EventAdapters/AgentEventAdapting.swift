@@ -47,6 +47,7 @@ enum AgentEventAdapterRegistry {
         VibeEventAdapter.adapterName: VibeEventAdapter.self,
         DevinEventAdapter.adapterName: DevinEventAdapter.self,
         MuseEventAdapter.adapterName: MuseEventAdapter.self,
+        KiroEventAdapter.adapterName: KiroEventAdapter.self,
     ]
 
     static func adapter(named name: String) -> (any AgentEventAdapting.Type)? {
