@@ -41,14 +41,16 @@ If they are missing, do not assume pane control works. Explain that the command 
 "$ZENTTY" version
 "$ZENTTY" list --json
 "$ZENTTY" list panes --json
-"$ZENTTY" list panes --worklane-id "$ZENTTY_WORKLANE_ID" --json
+"$ZENTTY" pane list --json
 "$ZENTTY" select pane --pane-index 2 --shell
 ```
+
+`pane list` and selectors without `--window-id` or `--worklane-id` follow the calling pane to the worklane it is in now. Don't pass `$ZENTTY_WINDOW_ID` or `$ZENTTY_WORKLANE_ID` as selectors: they keep the values the shell started with when the pane moves.
 
 Use `--include-control-token` only when you need to control a pane from outside its own environment:
 
 ```bash
-"$ZENTTY" list panes --worklane-id "$ZENTTY_WORKLANE_ID" --include-control-token --json
+"$ZENTTY" pane list --include-control-token --json
 ```
 
 The token only authenticates. From outside the pane, pass the target too:
