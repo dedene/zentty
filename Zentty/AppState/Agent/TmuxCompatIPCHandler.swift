@@ -218,8 +218,11 @@ enum TmuxCompatIPCHandler {
         let paneOwner = appDelegate.orderedWindowControllersForDiscovery().first { controller in
             controller.containsPane(worklaneID: target.worklaneID, paneID: target.paneID)
         }
+        // A pane that moved keeps the worklane ID it started in, so look for the pane alone
+        // before falling back to the worklane.
         return exactController
             ?? paneOwner
+            ?? appDelegate.windowController(containingPane: target.paneID)
             ?? appDelegate.windowController(containingWorklane: target.worklaneID)
     }
 
