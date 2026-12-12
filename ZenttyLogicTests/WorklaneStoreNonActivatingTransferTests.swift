@@ -95,6 +95,29 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .activeWorklaneChanged])
     }
 
+    /// What `--follow` shares with the menu and the drag: activation assigns
+    /// the active worklane, it does not go through `selectWorklane`, so the
+    /// moved pane keeps its ready badge and no focus history is recorded.
+    func test_activating_the_destination_skips_the_bookkeeping_of_selecting_a_worklane() {
+        let store = makeStore()
+        let before = snapshot(of: store)
+        XCTAssertTrue(before.readyPaneIDs.contains(PaneID("a1")))
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: true,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        let after = snapshot(of: store)
+        XCTAssertEqual(after.activeWorklaneID, WorklaneID("B"))
+        XCTAssertEqual(after.readyPaneIDs, before.readyPaneIDs, "no ready badge is cleared")
+        XCTAssertEqual(after.history, before.history, "no focus history is recorded")
+        XCTAssertEqual(after.pendingFocusEntry, before.pendingFocusEntry)
+    }
+
     func test_transfer_without_a_source_still_moves_from_the_active_worklane_and_activates_the_destination() {
         let store = makeStore(active: "A")
         var changes: [WorklaneChange] = []
