@@ -40,6 +40,8 @@ enum AgentHistorySourceFactory {
             return CodexHistorySource(root: root, snapshotCopyPolicy: snapshotCopyPolicy)
         case .grok:
             return GrokHistorySource(root: root)
+        case .kiro:
+            return KiroHistorySource(root: root)
         case .opencode:
             return OpenCodeHistorySource(root: root, snapshotCopyPolicy: snapshotCopyPolicy)
         }

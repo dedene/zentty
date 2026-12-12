@@ -883,6 +883,7 @@
 		B29F67F7EA0CF310F249729A /* AgentHistoryLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F96A8946065DC8576B549F /* AgentHistoryLog.swift */; };
 		B2BBDE3B8D864756BB8708DF /* AgentStatusReconciliation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B6319AEE176E7AFF088AA8 /* AgentStatusReconciliation.swift */; };
 		B32F85F567CD87464A187C57 /* KimiHooksInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1703E7CBF1D46D10D30281FC /* KimiHooksInstaller.swift */; };
+		B36C5A76045D8580825CC1A9 /* KiroHistorySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 885B4453A6B25592C5F038C5 /* KiroHistorySource.swift */; };
 		B38B8A60FEC01BE8385B6ED1 /* WorklaneGitContextResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D282138FCDC94B5D876B4D /* WorklaneGitContextResolverTests.swift */; };
 		B39050D0B93A74E24FD37507 /* CodexHistorySourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 837BD6B611F60FD7C0494646 /* CodexHistorySourceTests.swift */; };
 		B3A13C1255ED67FC3806E6C5 /* AgentHistoryIndexerOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB7CDC5197A2C9B5E88EDD55 /* AgentHistoryIndexerOwnershipTests.swift */; };
@@ -1057,6 +1058,7 @@
 		D7D69913E6869588E74D6C25 /* PaneSSHProcessProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4942E91A4F9D34EB0C281FA9 /* PaneSSHProcessProbeTests.swift */; };
 		D7FE745F01C0D954F39E3272 /* FloatContainerViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B5BE380B4C8979B5594B93D /* FloatContainerViewTests.swift */; };
 		D84787C1B4815768E5B2E0D9 /* WorklaneState+Panes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609EB02B022DFBCA8204A319 /* WorklaneState+Panes.swift */; };
+		D85AAD5FF606CE02EE38DF78 /* KiroHistorySource+Records.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59B002054406313CEC610AEE /* KiroHistorySource+Records.swift */; };
 		D8AEC7602E84E4854CE9EBF3 /* FloatDockLabelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2BD374595FCA689962A4E0C /* FloatDockLabelView.swift */; };
 		D8CD74ACABC872FFA50BCEE0 /* AgentForkClaudeConfigRootTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD62D7F854B082335AB9198D /* AgentForkClaudeConfigRootTests.swift */; };
 		D8E27F8F33F919BDAA6E6F1D /* PillBarLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA31C1B428CC054D9D0A5D09 /* PillBarLayout.swift */; };
@@ -1157,6 +1159,7 @@
 		EC760F2AC110EFF612B58E4B /* SidebarSubagentBadgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08F65940ED0F93690BAF103D /* SidebarSubagentBadgeTests.swift */; };
 		ED27476E195CD5905EA8FE99 /* CleanCopyPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9147BE310A4C4D3D61638835 /* CleanCopyPipeline.swift */; };
 		ED97F9FB42E05ECE3179E60D /* PaneStripState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D36706DB3DF677FA13DC722 /* PaneStripState.swift */; };
+		EDCC1DA065E61C00974D8600 /* KiroHistorySourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CAD2D7348BBB232EE658FFE /* KiroHistorySourceTests.swift */; };
 		EDDA5E4E1273F0E81FBBE882 /* SettingsNavigationHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC29DBB882ABDF747B9DDA76 /* SettingsNavigationHistory.swift */; };
 		EDE18C0DA4C79997711F2528 /* ZenttyBreadcrumbs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B83CC56F8834AA75E2315BC /* ZenttyBreadcrumbs.swift */; };
 		EDF799E6005B1597EEA1314D /* AppDelegateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63590216920018B71F1ACB7A /* AppDelegateTests.swift */; };
@@ -1411,6 +1414,7 @@
 		1B399FB6159D76FB9344E21A /* FloatNeedsInputAnnouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatNeedsInputAnnouncer.swift; sourceTree = "<group>"; };
 		1B5FBD6A49E1AC7F9DB7BB3C /* LicensesWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicensesWindowController.swift; sourceTree = "<group>"; };
 		1BCA77C435DCC7E4F338789C /* DroidTaskStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DroidTaskStore.swift; sourceTree = "<group>"; };
+		1CAD2D7348BBB232EE658FFE /* KiroHistorySourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiroHistorySourceTests.swift; sourceTree = "<group>"; };
 		1CF5DDE2F06EB5CBE4C2E0B9 /* WorklaneState+Testing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WorklaneState+Testing.swift"; sourceTree = "<group>"; };
 		1D1408187763EFF0AB9D2764 /* AgentHistoryWorktreeCreatorFakes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistoryWorktreeCreatorFakes.swift; sourceTree = "<group>"; };
 		1D3EB312272B1560710B4C35 /* OpenCodeGeneration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGeneration.swift; sourceTree = "<group>"; };
@@ -1719,6 +1723,7 @@
 		5913BFE1B4340F85B718B784 /* CodexToolStatusResolver+Idle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodexToolStatusResolver+Idle.swift"; sourceTree = "<group>"; };
 		59677834FA13260977C6A987 /* TmuxCompatSessionStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxCompatSessionStateTests.swift; sourceTree = "<group>"; };
 		599A5796CE02C9D0701F88B7 /* WorklaneStoreReorderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklaneStoreReorderingTests.swift; sourceTree = "<group>"; };
+		59B002054406313CEC610AEE /* KiroHistorySource+Records.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KiroHistorySource+Records.swift"; sourceTree = "<group>"; };
 		5A25A54E396143EB0EB347D1 /* AgentManifestRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentManifestRegistryTests.swift; sourceTree = "<group>"; };
 		5A311DBC0B47D6D3E35C6B6C /* FloatLayerView+Dock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FloatLayerView+Dock.swift"; sourceTree = "<group>"; };
 		5ABE9F4C419078A26FFF2665 /* GrokHistoryPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokHistoryPromptTests.swift; sourceTree = "<group>"; };
@@ -1931,6 +1936,7 @@
 		87E80A434B4E5A7568CA9850 /* AgentHistoryAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistoryAgent.swift; sourceTree = "<group>"; };
 		87F66585FDFDFE4560B7F3B1 /* AppConfigClipboardTOMLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfigClipboardTOMLTests.swift; sourceTree = "<group>"; };
 		880AC8A873636B3675457AAD /* SidebarTextMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarTextMetrics.swift; sourceTree = "<group>"; };
+		885B4453A6B25592C5F038C5 /* KiroHistorySource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiroHistorySource.swift; sourceTree = "<group>"; };
 		8890A6A126A43619215AE8D4 /* AgentHistoryControllerStateWriteFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistoryControllerStateWriteFailureTests.swift; sourceTree = "<group>"; };
 		88AFF05A04C7107BED6423F8 /* MoveToWorklaneMenuBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveToWorklaneMenuBuilderTests.swift; sourceTree = "<group>"; };
 		88D31B80A49BD58091B3656C /* AgentHistorySearchTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistorySearchTextTests.swift; sourceTree = "<group>"; };
@@ -3003,6 +3009,8 @@
 				D9DF393B54685799BF0821F8 /* GrokHistorySource.swift */,
 				BFE8A6AA456445175899564B /* GrokHistorySource+Records.swift */,
 				6DD73A6F448EF8127A0DEB17 /* GrokTurnTimeline.swift */,
+				885B4453A6B25592C5F038C5 /* KiroHistorySource.swift */,
+				59B002054406313CEC610AEE /* KiroHistorySource+Records.swift */,
 				67FDDD3D1A3011E4A59B7113 /* OpenCodeHistoryAdapterState.swift */,
 				3645EF3A4A8D83CE73A691DB /* OpenCodeHistoryQueries.swift */,
 				869AA57B13D8FC15CC46A95E /* OpenCodeHistorySource.swift */,
@@ -3958,6 +3966,7 @@
 				284A64285331B5B0871088FC /* JSONLTailReaderTests.swift */,
 				2B076EBD34D3A673A0937579 /* KeyboardShortcutResolverTests.swift */,
 				5EDEE35621BAE558D1693664 /* KiroEventAdapterTests.swift */,
+				1CAD2D7348BBB232EE658FFE /* KiroHistorySourceTests.swift */,
 				2277BB684254174D35437E3C /* KiroLaunchBootstrapTests.swift */,
 				C2671C2153DB1DFA70522E94 /* LibghosttyAdapterTests.swift */,
 				24F2B610CEE3EE12203D913C /* LibghosttyRuntimeTests.swift */,
@@ -4689,6 +4698,7 @@
 				3B48B3F81BA924C37F07B501 /* JSONLineSnifferTests.swift in Sources */,
 				5DC7AC548DD0073978E02681 /* KeyboardShortcutResolverTests.swift in Sources */,
 				0CB4B11F2EA6474049BB6972 /* KiroEventAdapterTests.swift in Sources */,
+				EDCC1DA065E61C00974D8600 /* KiroHistorySourceTests.swift in Sources */,
 				0A1427FC935504564EF47521 /* KiroLaunchBootstrapTests.swift in Sources */,
 				0ED2C234E696C111255B212A /* LibghosttyAdapterTests.swift in Sources */,
 				979D0127696D756BDA955A55 /* LibghosttyRuntimeTests.swift in Sources */,
@@ -5259,6 +5269,8 @@
 				28946678676C39B0AADAEBA2 /* KimiEventAdapter.swift in Sources */,
 				9F1FB182E98F22E9F961AFE0 /* KimiHooksInstaller.swift in Sources */,
 				5B5EC8533DFAF4DEBE1DDD22 /* KiroEventAdapter.swift in Sources */,
+				D85AAD5FF606CE02EE38DF78 /* KiroHistorySource+Records.swift in Sources */,
+				B36C5A76045D8580825CC1A9 /* KiroHistorySource.swift in Sources */,
 				BC0AC74F991917A3539038CB /* LeadingChromeControlsBar.swift in Sources */,
 				064942C21BFD943CB5C8D46F /* LibghosttyAdapter.swift in Sources */,
 				6D1FE5590C9482B094476836 /* LibghosttyRuntime.swift in Sources */,

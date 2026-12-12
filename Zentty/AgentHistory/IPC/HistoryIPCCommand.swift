@@ -7,7 +7,7 @@ enum HistoryIPC {
     static let showSubcommand = "history-show"
     /// Mirrors `AgentHistoryAgent.allCases` (the CLI target can't see that enum); a Logic test
     /// keeps the two in sync.
-    static let supportedAgents = ["claude", "codex", "grok", "opencode"]
+    static let supportedAgents = ["claude", "codex", "grok", "opencode", "kiro"]
 
     static let defaultSearchLimit = 10
     static let maxSearchLimit = 50

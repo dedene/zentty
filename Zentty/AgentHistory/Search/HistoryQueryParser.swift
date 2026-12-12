@@ -146,6 +146,7 @@ enum HistoryQueryParser {
         ("claude", .claude), ("claude-code", .claude), ("claudecode", .claude), ("cc", .claude),
         ("codex", .codex),
         ("grok", .grok),
+        ("kiro", .kiro), ("kiro-cli", .kiro),
         ("opencode", .opencode), ("open-code", .opencode),
     ]
 

@@ -46,7 +46,7 @@ final class AgentHistorySettingsSectionViewControllerTests: AppKitTestCase {
         controller.view.layoutSubtreeIfNeeded()
 
         // Status + one per agent + agent access.
-        XCTAssertEqual(controller.view.agentHistoryDescendants(ofType: NSSwitch.self).count, 6)
+        XCTAssertEqual(controller.view.agentHistoryDescendants(ofType: NSSwitch.self).count, 7)
         XCTAssertGreaterThan(controller.measuredContentHeight(), 0)
     }
 

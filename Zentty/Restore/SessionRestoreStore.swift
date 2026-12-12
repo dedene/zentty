@@ -1377,7 +1377,7 @@ enum AgentResumeCommandBuilder {
     }
 
     /// Kiro CLI V3 uses `sess_<uuid>`; V2 and cloud sessions use bare UUIDs.
-    private static func validatedKiroSessionID(from sessionID: String) -> String? {
+    static func validatedKiroSessionID(from sessionID: String) -> String? {
         let trimmed = sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("sess_") {
             let uuidPart = String(trimmed.dropFirst("sess_".count))

@@ -123,7 +123,7 @@ final class HistoryIPCCommandTests: XCTestCase {
             XCTAssertEqual(error as? HistoryIPCError, .invalidValue("--agent", "gemini"))
             XCTAssertEqual(
                 error.localizedDescription,
-                "Unknown agent 'gemini'. Use one of: claude, codex, grok, opencode."
+                "Unknown agent 'gemini'. Use one of: claude, codex, grok, opencode, kiro."
             )
         }
     }
