@@ -63,7 +63,9 @@ enum PaneMoveIPCHandler {
         //    `--follow` still ends with the pane on screen, as the move would.
         switch destination {
         case .newWorklane:
-            guard windowController.livePaneCount(in: sourceWorklaneID) > 1 else {
+            // An overlay or other temporary float does not keep a worklane
+            // alive, so the only tile of one that owns an overlay is alone.
+            guard !sourceWorklane.isLastPersistentPane(paneID) else {
                 if options.follow {
                     reveal(paneID, in: sourceWorklaneID, of: windowController)
                 }
