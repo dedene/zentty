@@ -162,7 +162,7 @@ enum PaneMoveIPCHandler {
         }
         // The window the pane lands in is checked as the one it leaves is.
         guard !other.isCanvasBusy else {
-            throw PaneMoveIPCError.busy(windowID: windowController.windowID.rawValue)
+            throw PaneMoveIPCError.busy(windowID: other.windowID.rawValue)
         }
         return .worklane(worklaneID, in: other)
     }
