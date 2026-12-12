@@ -1321,7 +1321,7 @@ final class AgentIPCServer: @unchecked Sendable {
             windowID: target.windowID,
             worklaneID: target.worklaneID,
             paneID: target.paneID
-        ) else {
+        ) || isOwnToken(token, for: target, environment: request.environment, authentication: authentication) else {
             throw PaneRoutingError.invalidPaneToken
         }
 
@@ -1348,6 +1348,28 @@ final class AgentIPCServer: @unchecked Sendable {
                 tool: request.tool
             ),
             target: target
+        )
+    }
+
+    /// Whether `target` is the calling pane and `token` is the one its shell started with. That
+    /// token names the window and worklane the pane started in, which no longer match once the
+    /// pane moves. The same request without selectors already reaches the pane wherever it is
+    /// now, so accepting the token when the selectors name the pane itself reaches nothing new.
+    private static func isOwnToken(
+        _ token: String,
+        for target: AgentIPCTarget,
+        environment: [String: String],
+        authentication: AgentIPCAuthentication
+    ) -> Bool {
+        guard let worklaneID = environment["ZENTTY_WORKLANE_ID"],
+              environment["ZENTTY_PANE_ID"] == target.paneID.rawValue else {
+            return false
+        }
+        return authentication.isValid(
+            token: token,
+            windowID: environment["ZENTTY_WINDOW_ID"].map(WindowID.init),
+            worklaneID: WorklaneID(worklaneID),
+            paneID: target.paneID
         )
     }
 
