@@ -60,13 +60,20 @@ enum PaneMoveIPCHandler {
         )
 
         // 5. No-op guards: a retry of a move that already happened is safe.
+        //    `--follow` still ends with the pane on screen, as the move would.
         switch destination {
         case .newWorklane:
             guard windowController.livePaneCount(in: sourceWorklaneID) > 1 else {
+                if options.follow {
+                    reveal(paneID, in: sourceWorklaneID, of: windowController)
+                }
                 return AgentIPCResponseResult(stdout: "\(sourceWorklaneID.rawValue)\n")
             }
         case .worklane(let worklaneID, let destinationController):
             if destinationController === windowController, worklaneID == sourceWorklaneID {
+                if options.follow {
+                    reveal(paneID, in: sourceWorklaneID, of: windowController)
+                }
                 return AgentIPCResponseResult()
             }
         }
@@ -106,6 +113,21 @@ enum PaneMoveIPCHandler {
             }
             return AgentIPCResponseResult()
         }
+    }
+
+    /// Selects the pane's worklane and focuses the pane, the way `pane focus`
+    /// does. Already on screen and focused, it does nothing: a retry of a
+    /// followed move that completed leaves the view as that move left it.
+    private static func reveal(
+        _ paneID: PaneID,
+        in worklaneID: WorklaneID,
+        of windowController: MainWindowController
+    ) {
+        let store = windowController.worklaneStore
+        guard store.activeWorklaneID != worklaneID || store.activeWorklane?.focusedPaneID != paneID else {
+            return
+        }
+        windowController.focusPane(id: paneID, in: worklaneID)
     }
 
     /// The pane's own window wins when it has the worklane; otherwise exactly
