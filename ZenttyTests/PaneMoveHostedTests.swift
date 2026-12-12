@@ -727,6 +727,136 @@ final class PaneMoveHostedTests: XCTestCase {
         assertSameRuntime(runtime, for: "a1")
     }
 
+    // MARK: - Overlays of the moved pane
+    //
+    // The move does to overlays what the "Move to worklane" menu does: both
+    // reach the same store transfer. Each test moves one pane with the command
+    // and one with the menu's calls, in the same workspace, and expects the
+    // same outcome for both.
+
+    /// A pane overlay is attached to its pane and goes where the pane goes.
+    func test_a_pane_overlay_follows_its_pane_within_a_window_as_it_does_for_the_menu() throws {
+        let one = try makeWorkspace()[0]
+        let overlays = [
+            (id: try openOverlay(in: one, on: "a1", placement: .pane), owner: "a1"),
+            (id: try openOverlay(in: one, on: "b1", placement: .pane), owner: "b1"),
+        ]
+        let terminals = try overlays.map { try XCTUnwrap(adapters[$0.id]) }
+
+        try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        one.transferPaneToWorklaneInThisWindow(paneID: PaneID("b1"), targetWorklaneID: WorklaneID("wl_c"))
+        settle("window rendered", delay: 0.3)
+
+        for overlay in overlays {
+            let place = overlayPlace(overlay.id, in: one)
+            XCTAssertEqual(place?.worklane, "wl_c", "the overlay of \(overlay.owner) went with it")
+            XCTAssertEqual(place?.owner, overlay.owner)
+        }
+        XCTAssertEqual(terminals.map(\.closeCount), [0, 0], "the overlays keep running")
+        assertNoSeededPaneClosed()
+    }
+
+    /// A worklane overlay belongs to the worklane: it stays, held by a pane
+    /// that is still there.
+    func test_a_worklane_overlay_stays_in_its_worklane_when_its_pane_moves_within_a_window() throws {
+        let one = try makeWorkspace()[0]
+        let overlays = [
+            (id: try openOverlay(in: one, on: "a1", placement: .worklane), worklane: "wl_a", heldBy: "a2"),
+            (id: try openOverlay(in: one, on: "b1", placement: .worklane), worklane: "wl_b", heldBy: "b2"),
+        ]
+        let terminals = try overlays.map { try XCTUnwrap(adapters[$0.id]) }
+
+        try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        one.transferPaneToWorklaneInThisWindow(paneID: PaneID("b1"), targetWorklaneID: WorklaneID("wl_c"))
+        settle("window rendered", delay: 0.3)
+
+        for overlay in overlays {
+            let place = overlayPlace(overlay.id, in: one)
+            XCTAssertEqual(place?.worklane, overlay.worklane, "the overlay stays in \(overlay.worklane)")
+            XCTAssertEqual(place?.owner, overlay.heldBy, "and is held by a pane that is still there")
+        }
+        XCTAssertEqual(terminals.map(\.closeCount), [0, 0], "the overlays keep running")
+        assertNoSeededPaneClosed()
+    }
+
+    /// A pane overlay cannot follow its pane into another window, and a
+    /// worklane overlay stays with the worklane that still has panes.
+    func test_a_move_to_another_window_leaves_worklane_overlays_in_place_as_it_does_for_the_menu() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let overlays = [
+            (id: try openOverlay(in: one, on: "a1", placement: .worklane), worklane: "wl_a", heldBy: "a2"),
+            (id: try openOverlay(in: one, on: "b1", placement: .worklane), worklane: "wl_b", heldBy: "b2"),
+        ]
+        let terminals = try overlays.map { try XCTUnwrap(adapters[$0.id]) }
+
+        try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")
+        moveAsTheMenuDoes(pane: "b1", from: one, to: two, worklane: "wl_y")
+        settle("window rendered", delay: 0.3)
+
+        for overlay in overlays {
+            let place = overlayPlace(overlay.id, in: one)
+            XCTAssertEqual(place?.worklane, overlay.worklane, "the overlay stays in the window the pane left")
+            XCTAssertEqual(place?.owner, overlay.heldBy)
+            XCTAssertNil(overlayPlace(overlay.id, in: two))
+        }
+        XCTAssertEqual(terminals.map(\.closeCount), [0, 0], "the overlays keep running")
+        assertNoSeededPaneClosed()
+    }
+
+    /// With no pane left to hold it, a worklane overlay closes with its worklane.
+    func test_a_worklane_overlay_closes_with_a_worklane_that_a_move_to_another_window_empties() throws {
+        let windows = try makeWorkspace(
+            windowOne: [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1"]), Spec("wl_c", ["c1"])]
+        )
+        let (one, two) = (windows[0], windows[1])
+        let overlays = [
+            try openOverlay(in: one, on: "b1", placement: .worklane),
+            try openOverlay(in: one, on: "c1", placement: .worklane),
+        ]
+        let terminals = try overlays.map { try XCTUnwrap(adapters[$0]) }
+
+        try send(["--to-worklane", "wl_y"], from: "b1", in: one, worklane: "wl_b")
+        moveAsTheMenuDoes(pane: "c1", from: one, to: two, worklane: "wl_y")
+        settle("overlays closed", delay: 0.3)
+
+        XCTAssertEqual(workspaceView()[one.key]?.order, ["wl_a"], "both worklanes went with their only pane")
+        for overlay in overlays {
+            XCTAssertNil(overlayPlace(overlay, in: one))
+            XCTAssertNil(overlayPlace(overlay, in: two))
+        }
+        XCTAssertEqual(terminals.map(\.closeCount), [1, 1], "the overlays were closed")
+        assertNoSeededPaneClosed()
+    }
+
+    /// The calls "Move to worklane" makes for another window (`AppDelegate.movePaneToWorklane`).
+    private func moveAsTheMenuDoes(
+        pane: String,
+        from source: MainWindowController,
+        to destination: MainWindowController,
+        worklane: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard let extracted = source.extractPaneForCrossWindowTransfer(paneID: PaneID(pane)) else {
+            return XCTFail("\(pane) did not leave its window", file: file, line: line)
+        }
+        XCTAssertTrue(
+            destination.acceptCrossWindowPane(
+                payload: extracted.payload, runtime: extracted.runtime, targetWorklaneID: WorklaneID(worklane)
+            ),
+            file: file, line: line
+        )
+    }
+
+    /// The worklane an overlay is in and the pane that holds it, or nil once it is gone.
+    private func overlayPlace(_ id: PaneID, in window: MainWindowController) -> (worklane: String, owner: String?)? {
+        for worklane in window.worklaneStore.worklanes where worklane.floatingPane(id: id) != nil {
+            return (worklane.id.rawValue, worklane.overlayAnchor(of: id)?.owner?.rawValue)
+        }
+        return nil
+    }
+
     /// The source window keeps its fallback from before this command: when the
     /// worklane on screen empties, it shows its first worklane.
     func test_when_the_active_worklane_of_the_source_window_empties_it_shows_its_first_worklane() throws {
