@@ -86,6 +86,31 @@ case "${1:-}" in
     fi
     exit 0
     ;;
+  get)
+    # Answers like BetterDisplay 5.3.3, for runs that do not stub the registered-screen probe.
+    # A query that matches nothing prints "Failed." on stderr and exits 1.
+    if [[ "$*" == *"-type=VirtualScreen -identifiers"* ]]; then
+      case "${ZENTTY_FAKE_GET_MODE:-}" in
+        broken) print -u2 "BetterDisplay could not process the request."; exit 1 ;;
+        malformed) print -r -- "not json"; exit 0 ;;
+      esac
+      if [[ ! -f "$ZENTTY_FAKE_DISPLAY_STATE" ]]; then
+        print -u2 "Failed."
+        exit 1
+      fi
+      if [[ -f "$ZENTTY_FAKE_DISPLAY_CONNECTED_STATE" ]]; then
+        print -r -- '{"name":"ZenttyTests","tagID":"606","displayID":"9"}'
+      else
+        print -r -- '{"name":"ZenttyTests","tagID":"606","displayID":"0"}'
+      fi
+    elif [[ "$*" == "get -identifiers" ]]; then
+      if [[ "${ZENTTY_FAKE_GET_MODE:-}" == "unresponsive" ]]; then
+        print -u2 "Failed."
+        exit 1
+      fi
+      print -r -- '{"name":"Built-in Display","tagID":"2","displayID":"1"}'
+    fi
+    ;;
 esac
 EOF
 chmod +x "$fake_betterdisplay"
@@ -435,6 +460,32 @@ run_http_404_harness() {
     > "$tmp_dir/harness.http-404.out" 2> "$tmp_dir/harness.http-404.err"
 }
 
+# No stubbed registered-screen probe: the script asks the fake BetterDisplay itself.
+run_first_run_harness() { # label [VAR=value ...]
+  local label="$1"
+  shift
+  env PATH="$bin_dir:$PATH" \
+    ZDOTDIR="$zdot_dir" \
+    TMPDIR="$tmp_dir" \
+    ZENTTY_TEST_DISPLAY_STATE_DIR="$tmp_dir" \
+    ZENTTY_TEST_DISPLAY_PROVIDER=betterdisplay \
+    ZENTTY_BETTERDISPLAY_COMMAND="$fake_betterdisplay" \
+    ZENTTY_TEST_SCREEN_EXISTS_COMMAND="$fake_screen_probe" \
+    ZENTTY_TEST_MAIN_DISPLAY_COMMAND="$fake_main_display_probe" \
+    ZENTTY_TEST_RAW_MAIN_DISPLAY_COMMAND="$fake_raw_main_display_probe" \
+    ZENTTY_TEST_RESOLVE_DISPLAY_ID_COMMAND="$fake_resolve_display_probe" \
+    ZENTTY_TEST_TOPOLOGY_STATUS_COMMAND="$fake_topology_probe" \
+    ZENTTY_FAKE_BETTERDISPLAY_LOG="$betterdisplay_log" \
+    ZENTTY_FAKE_TOPOLOGY_LOG="$topology_log" \
+    ZENTTY_FAKE_DISPLAY_STATE="$display_state" \
+    ZENTTY_FAKE_DISPLAY_CONNECTED_STATE="$display_connected_state" \
+    ZENTTY_FAKE_MAIN_RESTORED_STATE="$main_restored_state" \
+    ZENTTY_FAKE_XCODEBUILD_LOG="$xcodebuild_log" \
+    "$@" \
+    "$repo_root/scripts/test-on-virtual-display" -only-testing:ZenttyLogicTests \
+    > "$tmp_dir/harness.$label.out" 2> "$tmp_dir/harness.$label.err"
+}
+
 run_harness one &
 pid_one=$!
 run_harness two "ZenttyTests (2)" &
@@ -767,3 +818,55 @@ if [[ "$http_404_xcodebuild_count" != "1" ]]; then
   cat "$xcodebuild_log" >&2
   exit 1
 fi
+
+# First run on a fresh BetterDisplay: no virtual screen exists, so the registered-screen query
+# fails with "Failed." and the harness must go on to create the screen.
+: > "$xcodebuild_log"
+: > "$betterdisplay_log"
+: > "$topology_log"
+rm -f "$display_state" "$display_connected_state" "$main_restored_state"
+
+if ! run_first_run_harness first-run; then
+  print -u2 "first-run harness run failed: it must create the screen when BetterDisplay has no virtual screen yet"
+  cat "$tmp_dir/harness.first-run.err" >&2
+  exit 1
+fi
+
+if ! grep -q '^create -type=VirtualScreen -virtualScreenName=ZenttyTests ' "$betterdisplay_log"; then
+  print -u2 "expected the first run to create the ZenttyTests screen"
+  cat "$betterdisplay_log" >&2
+  exit 1
+fi
+
+first_run_xcodebuild_count="$(wc -l < "$xcodebuild_log" | tr -d '[:space:]')"
+if [[ "$first_run_xcodebuild_count" != "1" ]]; then
+  print -u2 "expected the first run to invoke xcodebuild once, got $first_run_xcodebuild_count"
+  cat "$xcodebuild_log" >&2
+  exit 1
+fi
+
+# A failing query that is not "no virtual screen yet" still fails closed: nothing is created.
+for fail_closed_mode in broken unresponsive malformed; do
+  : > "$xcodebuild_log"
+  : > "$betterdisplay_log"
+  rm -f "$display_state" "$display_connected_state" "$main_restored_state"
+
+  if run_first_run_harness "fail-closed-$fail_closed_mode" ZENTTY_FAKE_GET_MODE="$fail_closed_mode"; then
+    print -u2 "expected the harness to refuse to run when the registered-screen query fails ($fail_closed_mode)"
+    exit 1
+  fi
+  if ! grep -q "could not safely resolve the registered BetterDisplay 'ZenttyTests' screen" "$tmp_dir/harness.fail-closed-$fail_closed_mode.err"; then
+    print -u2 "expected the 'could not safely resolve' error when the registered-screen query fails ($fail_closed_mode)"
+    cat "$tmp_dir/harness.fail-closed-$fail_closed_mode.err" >&2
+    exit 1
+  fi
+  if grep -q '^create ' "$betterdisplay_log"; then
+    print -u2 "expected no screen to be created when the registered-screen query fails ($fail_closed_mode)"
+    cat "$betterdisplay_log" >&2
+    exit 1
+  fi
+  if [[ -s "$xcodebuild_log" ]]; then
+    print -u2 "expected no xcodebuild run when the registered-screen query fails ($fail_closed_mode)"
+    exit 1
+  fi
+done
