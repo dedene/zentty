@@ -138,6 +138,7 @@ enum PaneIPCSubcommand: String {
     case floatList = "float-list"
     case floatHide = "float-hide"
     case floatShow = "float-show"
+    case paneMove = "pane-move"
 
     /// The mode change a `pane float|dock|pip|minimize|restore` request asks for.
     var floatAction: PaneFloatAction? {
@@ -155,7 +156,7 @@ enum PaneIPCSubcommand: String {
     /// renames, notifications, and scripted input leave focus alone.
     var focusesTarget: Bool {
         switch self {
-        case .split, .grid, .focus, .close, .resize, .layout, .paneFork:
+        case .split, .grid, .focus, .close, .resize, .layout, .paneFork, .paneMove:
             return true
         case .overlayOpen, .overlayList, .overlayShow, .overlayClose, .list, .notify,
              .worklaneColor, .worklaneRename, .paneRename, .theme, .send, .sendKey, .read,
@@ -174,7 +175,7 @@ enum PaneIPCSubcommand: String {
              .floatNew, .floatList, .floatHide, .floatShow:
             return true
         case .split, .grid, .list, .focus, .close, .resize, .layout,
-             .worklaneColor, .worklaneRename, .paneRename, .theme:
+             .worklaneColor, .worklaneRename, .paneRename, .theme, .paneMove:
             return false
         }
     }
@@ -606,6 +607,13 @@ enum PaneIPCHandler {
                 request: request,
                 target: target,
                 windowController: windowController
+            )
+        case .paneMove:
+            return try PaneMoveIPCHandler.handle(
+                request: request,
+                target: target,
+                windowController: windowController,
+                appDelegate: appDelegate
             )
         }
     }

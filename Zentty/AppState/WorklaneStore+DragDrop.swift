@@ -616,6 +616,7 @@ extension WorklaneStore {
     func insertExtractedPane(
         _ payload: ExtractedPanePayload,
         intoWorklane targetWorklaneID: WorklaneID,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) -> Bool {
         guard let targetIndex = worklanes.firstIndex(where: { $0.id == targetWorklaneID }) else {

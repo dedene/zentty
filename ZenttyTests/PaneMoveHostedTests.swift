@@ -1,0 +1,799 @@
+import AppKit
+import XCTest
+@testable import Zentty
+
+/// `zentty pane move` through the IPC handler, on real windows registered with
+/// an `AppDelegate` (the multi-window pattern of `AppDelegateTests`). Every
+/// test compares the whole workspace before and after, so a move that touches
+/// anything beyond the pane (active worklane, focused pane, ready badges,
+/// focus history, another window) fails.
+@MainActor
+final class PaneMoveHostedTests: XCTestCase {
+    private var originalMainMenu: NSMenu?
+    private weak var originalWindowsMenu: NSMenu?
+    private var originalServicesMenu: NSMenu?
+    private var originalWindows: [NSWindow] = []
+    private var delegate: AppDelegate?
+    private var adapters: [PaneID: HostedSpyTerminalAdapter] = [:]
+    private var adapterCreations: [PaneID] = []
+    private var seededPaneIDs: Set<PaneID> = []
+
+    override func setUp() {
+        super.setUp()
+        originalMainMenu = NSApp.mainMenu
+        originalWindowsMenu = NSApp.windowsMenu
+        originalServicesMenu = NSApp.servicesMenu
+        originalWindows = NSApp.windows
+    }
+
+    override func tearDown() {
+        for window in NSApp.windows where originalWindows.contains(where: { $0 === window }) == false {
+            if let controller = window.delegate as? MainWindowController {
+                controller.closeWindowBypassingConfirmation()
+            } else {
+                window.close()
+            }
+        }
+        delegate = nil
+        adapters = [:]
+        adapterCreations = []
+        seededPaneIDs = []
+        NSApp.mainMenu = originalMainMenu
+        NSApp.windowsMenu = originalWindowsMenu
+        NSApp.servicesMenu = originalServicesMenu
+        super.tearDown()
+    }
+
+    // MARK: - Same window
+
+    func test_a_move_to_another_worklane_leaves_the_view_alone() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+        var saves = 0
+        one.onWorkspaceStateDidChange = { saves += 1 }
+
+        let result = try send(["--to-worklane", "wl_b"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        XCTAssertEqual(result.stdout ?? "", "")
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a2"]; $0.focusedPaneID = "a2" }
+            window.edit("wl_b") { $0.paneIDs.append("a1") }
+        }
+        assertView(expected)
+        XCTAssertGreaterThan(saves, 0, "the workspace snapshot is scheduled")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_the_sidebar_of_a_background_destination_lists_the_moved_pane() throws {
+        let one = try makeWorkspace()[0]
+        XCTAssertEqual(sidebarPaneRowCounts(in: one)["wl_b"], 2)
+
+        try send(["--to-worklane", "wl_b"], from: "a1", in: one, worklane: "wl_a")
+        settle("sidebar rendered", delay: 0.3)
+
+        XCTAssertEqual(sidebarPaneRowCounts(in: one)["wl_a"], 1)
+        XCTAssertEqual(sidebarPaneRowCounts(in: one)["wl_b"], 3)
+    }
+
+    func test_follow_selects_the_destination_and_focuses_the_moved_pane() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+
+        try send(["--to-worklane", "wl_b", "--follow"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        let after = workspaceView()
+        XCTAssertEqual(after[one.key]?.activeWorklaneID, "wl_b")
+        XCTAssertEqual(after[one.key]?.worklanes["wl_b"]?.paneIDs, ["b1", "b2", "a1"])
+        XCTAssertEqual(after[one.key]?.worklanes["wl_b"]?.focusedPaneID, "a1")
+        XCTAssertEqual(after[one.key]?.worklanes["wl_a"]?.paneIDs, ["a2"])
+        XCTAssertEqual(after[one.key]?.worklanes["wl_c"], before[one.key]?.worklanes["wl_c"])
+        XCTAssertEqual(after[two.key], before[two.key], "the other window is untouched")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_move_into_the_active_worklane_keeps_keyboard_focus() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+        let firstResponder = one.window.firstResponder
+
+        try send(["--to-worklane", "wl_a"], from: "b2", in: one, worklane: "wl_b")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_b") { $0.paneIDs = ["b1"] }
+            window.edit("wl_a") { $0.paneIDs.append("b2") }
+        }
+        assertView(expected)
+        XCTAssertEqual(one.rootViewControllerForTesting.focusedPaneIDForTesting, PaneID("a1"))
+        XCTAssertTrue(one.window.firstResponder === firstResponder, "the first responder did not move")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_positional_target_picks_the_pane_by_its_number_in_the_worklane() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+
+        try send(["--target", "2", "--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a1"] }
+            window.edit("wl_c") { $0.paneIDs.append("a2") }
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+    }
+
+    func test_an_unknown_target_is_refused_and_changes_nothing() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+
+        XCTAssertThrowsError(
+            try send(["--target", "9", "--to-worklane", "wl_b"], from: "a1", in: one, worklane: "wl_a")
+        ) {
+            guard case PaneRoutingError.paneNotFound = $0 else {
+                return XCTFail("unexpected error \($0)")
+            }
+        }
+        settle()
+
+        assertView(before)
+    }
+
+    func test_an_unknown_destination_is_refused_and_changes_nothing() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_missing"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .worklaneNotFound("wl_missing"))
+        }
+        settle()
+
+        assertView(before)
+    }
+
+    // MARK: - New worklane
+
+    func test_new_moves_the_pane_to_a_new_worklane_and_prints_its_id() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+
+        let result = try send(["--to-worklane", "new"], from: "a2", in: one, worklane: "wl_a")
+        settle()
+
+        let printed = try XCTUnwrap(result.stdout)
+        XCTAssertTrue(printed.hasSuffix("\n"))
+        let newID = printed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let after = try XCTUnwrap(workspaceView()[one.key])
+        XCTAssertEqual(after.worklanes[newID]?.paneIDs, ["a2"])
+        XCTAssertEqual(after.order.filter { $0 != newID }, before[one.key]?.order)
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a1"] }
+            window.order = after.order
+            window.worklanes[newID] = .init(paneIDs: ["a2"], focusedPaneID: "a2")
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+    }
+
+    func test_new_with_follow_selects_the_new_worklane() throws {
+        let one = try makeWorkspace()[0]
+
+        let result = try send(["--to-worklane", "new", "--follow"], from: "a2", in: one, worklane: "wl_a")
+        settle()
+
+        let newID = try XCTUnwrap(result.stdout).trimmingCharacters(in: .whitespacesAndNewlines)
+        let after = try XCTUnwrap(workspaceView()[one.key])
+        XCTAssertEqual(after.activeWorklaneID, newID)
+        XCTAssertEqual(after.worklanes[newID]?.focusedPaneID, "a2")
+        assertNoSeededPaneClosed()
+    }
+
+    // MARK: - No-ops
+
+    func test_moving_to_the_worklane_the_pane_is_in_changes_nothing() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+
+        let active = try send(["--to-worklane", "wl_a"], from: "a1", in: one, worklane: "wl_a")
+        let background = try send(["--to-worklane", "wl_b"], from: "b2", in: one, worklane: "wl_b")
+        settle()
+
+        XCTAssertEqual(active.stdout ?? "", "")
+        XCTAssertEqual(background.stdout ?? "", "")
+        assertView(before, "a background worklane is not selected and keeps its ready badges")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_new_for_a_pane_alone_in_its_worklane_changes_nothing_and_prints_the_current_worklane() throws {
+        let one = try makeWorkspace()[0]
+        let before = workspaceView()
+
+        let result = try send(["--to-worklane", "new"], from: "c1", in: one, worklane: "wl_c")
+        let repeated = try send(["--to-worklane", "new"], from: "c1", in: one, worklane: "wl_c")
+        settle()
+
+        XCTAssertEqual(result.stdout, "wl_c\n")
+        XCTAssertEqual(repeated.stdout, "wl_c\n", "a retry after a timeout is safe")
+        assertView(before)
+        assertNoSeededPaneClosed()
+    }
+
+    // MARK: - Panes that are not in the strip
+
+    func test_floating_pip_and_minimized_panes_are_refused_with_the_command_that_brings_them_back() throws {
+        let one = try makeWorkspace()[0]
+        let store = one.worklaneStore
+        let floatID = try XCTUnwrap(store.newFloat(
+            request: TerminalSessionRequest(workingDirectory: "/tmp"),
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800)
+        ))
+        seededPaneIDs.insert(floatID)
+        settle("float mounted")
+
+        let steps: [(state: String, enter: () -> Void)] = [
+            ("floating", {}),
+            ("picture-in-picture", { store.pipPane(floatID) }),
+            ("minimized", { store.minimizePane(floatID) }),
+        ]
+        for step in steps {
+            step.enter()
+            settle("\(step.state) settled")
+            let before = workspaceView()
+
+            XCTAssertThrowsError(
+                try send(["--to-worklane", "wl_b"], from: floatID, in: one, worklane: WorklaneID("wl_a")),
+                step.state
+            ) {
+                XCTAssertEqual(
+                    $0 as? PaneMoveIPCError,
+                    .notAStripPane(paneID: floatID.rawValue, state: step.state),
+                    step.state
+                )
+            }
+            settle()
+
+            assertView(before, step.state)
+        }
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_float_picked_by_its_number_is_refused() throws {
+        let one = try makeWorkspace()[0]
+        let floatID = try XCTUnwrap(one.worklaneStore.newFloat(
+            request: TerminalSessionRequest(workingDirectory: "/tmp"),
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800)
+        ))
+        seededPaneIDs.insert(floatID)
+        settle("float mounted")
+        let before = workspaceView()
+
+        // `pane list` numbers the strip panes (1, 2), then the floats.
+        XCTAssertThrowsError(
+            try send(["--target", "3", "--to-worklane", "wl_b"], from: "a1", in: one, worklane: "wl_a")
+        ) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .notAStripPane(paneID: floatID.rawValue, state: "floating"))
+        }
+        settle()
+
+        assertView(before)
+    }
+
+    // MARK: - Busy canvas
+
+    func test_a_move_waits_while_a_worklane_preview_is_open() throws {
+        let one = try makeWorkspace()[0]
+        let root = one.rootViewControllerForTesting
+
+        root.peekControllerForTesting.handleTab(forward: true)
+        settle("peek opened", delay: 0.5)
+        XCTAssertTrue(root.isWorklanePeekActive)
+        let busy = workspaceView()
+
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+        }
+        XCTAssertThrowsError(try send(["--to-worklane", "new"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+        }
+        settle()
+        assertView(busy)
+
+        root.peekControllerForTesting.handleEscape()
+        settle("peek closed", delay: 0.6)
+        XCTAssertFalse(root.isWorklanePeekActive)
+        let idle = workspaceView()
+        try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        var expected = idle
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a2"]; $0.focusedPaneID = "a2" }
+            window.edit("wl_c") { $0.paneIDs.append("a1") }
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_move_into_a_window_with_a_worklane_preview_open_is_refused() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let root = two.rootViewControllerForTesting
+        root.peekControllerForTesting.handleTab(forward: true)
+        settle("peek opened", delay: 0.5)
+        XCTAssertTrue(root.isWorklanePeekActive)
+        let busy = workspaceView()
+
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+        }
+        settle()
+
+        assertView(busy)
+        assertNoSeededPaneClosed()
+    }
+
+    // MARK: - Other window
+
+    func test_a_move_to_another_window_leaves_both_views_alone() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+        let order = NSApp.orderedWindows.map(\.windowNumber)
+        let runtime = try XCTUnwrap(adapters[PaneID("a1")])
+        var saves = 0
+        two.onWorkspaceStateDidChange = { saves += 1 }
+
+        let result = try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        XCTAssertEqual(result.stdout ?? "", "")
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a2"]; $0.focusedPaneID = "a2" }
+            window.readyPaneIDs.remove("a1")
+        }
+        expected.edit(two.key) { window in
+            window.edit("wl_y") { $0.paneIDs.append("a1") }
+            window.readyPaneIDs.insert("a1")
+        }
+        assertView(expected)
+        XCTAssertEqual(NSApp.orderedWindows.map(\.windowNumber), order, "no window was raised")
+        XCTAssertNil(two.lastNavigateRequestPaneIDForTesting)
+        XCTAssertGreaterThan(saves, 0, "the workspace snapshot is scheduled")
+        assertNoSeededPaneClosed()
+        assertSameRuntime(runtime, for: "a1")
+    }
+
+    func test_a_move_into_the_active_worklane_of_another_window_keeps_its_keyboard_focus() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+        let firstResponder = two.window.firstResponder
+        let runtime = try XCTUnwrap(adapters[PaneID("b2")])
+
+        try send(["--to-worklane", "wl_x"], from: "b2", in: one, worklane: "wl_b")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_b") { $0.paneIDs = ["b1"] }
+            window.readyPaneIDs.remove("b2")
+        }
+        expected.edit(two.key) { window in
+            window.edit("wl_x") { $0.paneIDs.append("b2") }
+            window.readyPaneIDs.insert("b2")
+        }
+        assertView(expected)
+        XCTAssertEqual(two.rootViewControllerForTesting.focusedPaneIDForTesting, PaneID("x1"))
+        XCTAssertTrue(two.window.firstResponder === firstResponder, "the first responder did not move")
+        assertNoSeededPaneClosed()
+        assertSameRuntime(runtime, for: "b2")
+    }
+
+    func test_follow_selects_the_destination_worklane_of_the_other_window_without_raising_it() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+        let order = NSApp.orderedWindows.map(\.windowNumber)
+        let runtime = try XCTUnwrap(adapters[PaneID("a1")])
+
+        try send(["--to-worklane", "wl_y", "--follow"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        let after = workspaceView()
+        XCTAssertEqual(after[two.key]?.activeWorklaneID, "wl_y")
+        XCTAssertEqual(after[two.key]?.worklanes["wl_y"]?.paneIDs, ["y1", "a1"])
+        XCTAssertEqual(after[two.key]?.worklanes["wl_y"]?.focusedPaneID, "a1")
+        XCTAssertEqual(after[one.key]?.activeWorklaneID, before[one.key]?.activeWorklaneID)
+        XCTAssertEqual(after[one.key]?.worklanes["wl_a"]?.paneIDs, ["a2"])
+        XCTAssertEqual(NSApp.orderedWindows.map(\.windowNumber), order, "the menu path does not raise the window either")
+        XCTAssertNil(two.lastNavigateRequestPaneIDForTesting)
+        assertNoSeededPaneClosed()
+        assertSameRuntime(runtime, for: "a1")
+    }
+
+    func test_moving_the_last_pane_of_a_window_closes_that_window_and_keeps_the_pane_alive() throws {
+        let windows = try makeWorkspace(windowTwo: [Spec("wl_x", ["x1"])])
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+        let runtime = try XCTUnwrap(adapters[PaneID("x1")])
+
+        try send(["--to-worklane", "wl_b"], from: "x1", in: two, worklane: "wl_x")
+        settle("source window closed")
+
+        XCTAssertEqual(delegate?.windowControllerCount, 1)
+        var expected = before
+        expected.windows.removeValue(forKey: two.key)
+        expected.edit(one.key) { window in
+            window.edit("wl_b") { $0.paneIDs.append("x1") }
+            window.readyPaneIDs.insert("x1")
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+        assertSameRuntime(runtime, for: "x1")
+    }
+
+    // MARK: - Duplicate worklane IDs
+
+    func test_a_destination_in_the_panes_own_window_wins_over_the_same_id_elsewhere() throws {
+        let windows = try makeWorkspace(
+            windowOne: [Spec("wl_a", ["a1", "a2"]), Spec("wl_shared", ["s1"])],
+            windowTwo: [Spec("wl_x", ["x1"]), Spec("wl_shared", ["t1"])]
+        )
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+
+        try send(["--to-worklane", "wl_shared"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a2"]; $0.focusedPaneID = "a2" }
+            window.edit("wl_shared") { $0.paneIDs.append("a1") }
+        }
+        assertView(expected)
+        XCTAssertEqual(workspaceView()[two.key]?.worklanes["wl_shared"]?.paneIDs, ["t1"])
+        assertNoSeededPaneClosed()
+    }
+
+    func test_the_same_id_in_two_other_windows_is_ambiguous_and_names_both() throws {
+        let windows = try makeWorkspace(
+            windowTwo: [Spec("wl_x", ["x1"]), Spec("wl_shared", ["t1"])],
+            windowThree: [Spec("wl_z", ["z1"]), Spec("wl_shared", ["u1"])]
+        )
+        let before = workspaceView()
+        let expectedWindowIDs = [windows[1].key, windows[2].key]
+
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_shared"], from: "a1", in: windows[0], worklane: "wl_a")) {
+            guard case .ambiguousDestination(let worklaneID, let windowIDs)? = $0 as? PaneMoveIPCError else {
+                return XCTFail("unexpected error \($0)")
+            }
+            XCTAssertEqual(worklaneID, "wl_shared")
+            XCTAssertEqual(windowIDs.sorted(), expectedWindowIDs.sorted())
+            for windowID in expectedWindowIDs {
+                XCTAssertTrue($0.localizedDescription.contains(windowID), $0.localizedDescription)
+            }
+        }
+        settle()
+
+        assertView(before)
+        assertNoSeededPaneClosed()
+    }
+
+    // MARK: - Calls after the move
+
+    /// The moved shell keeps `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID` from
+    /// before the move (the known limitation); a `.pane` request carrying them
+    /// still finds the pane by its ID.
+    func test_a_follow_up_request_with_the_old_target_reaches_the_moved_pane() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let oldTarget = AgentIPCTarget(windowID: one.windowID, worklaneID: WorklaneID("wl_b"), paneID: PaneID("b2"))
+        try send(["--to-worklane", "wl_y"], from: "b2", in: one, worklane: "wl_b")
+        settle()
+
+        let delegate = try XCTUnwrap(delegate)
+        let resolved = try XCTUnwrap(PaneIPCHandler.resolveTarget(oldTarget, appDelegate: delegate))
+        XCTAssertTrue(resolved.windowController === two)
+        XCTAssertEqual(resolved.target.worklaneID, WorklaneID("wl_y"))
+        XCTAssertEqual(resolved.target.paneID, PaneID("b2"))
+
+        let focus = AgentIPCRequest(
+            kind: .pane, arguments: [], standardInput: nil, environment: [:],
+            expectsResponse: true, subcommand: PaneIPCSubcommand.focus.rawValue
+        )
+        _ = try PaneIPCHandler.dispatch(
+            subcommand: .focus,
+            request: focus,
+            target: resolved.target,
+            windowController: resolved.windowController,
+            appDelegate: delegate
+        )
+        XCTAssertEqual(workspaceView()[two.key]?.worklanes["wl_y"]?.focusedPaneID, "b2")
+        assertNoSeededPaneClosed()
+    }
+
+    // MARK: - Fixture
+
+    private struct Spec {
+        let id: String
+        let panes: [String]
+
+        init(_ id: String, _ panes: [String]) {
+            self.id = id
+            self.panes = panes
+        }
+    }
+
+    /// Window one: wl_a (active), wl_b, wl_c. Window two: wl_x (active), wl_y.
+    /// A ready badge on every pane, the first pane of each worklane focused.
+    @discardableResult
+    private func makeWorkspace(
+        windowOne: [Spec] = [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1", "b2"]), Spec("wl_c", ["c1"])],
+        windowTwo: [Spec] = [Spec("wl_x", ["x1", "x2"]), Spec("wl_y", ["y1"])],
+        windowThree: [Spec]? = nil
+    ) throws -> [MainWindowController] {
+        NSApp.mainMenu = nil
+        let delegate = AppDelegate(runtimeRegistryFactory: { [weak self] in
+            PaneRuntimeRegistry(adapterFactory: { paneID in
+                let adapter = HostedSpyTerminalAdapter()
+                self?.adapters[paneID] = adapter
+                self?.adapterCreations.append(paneID)
+                return adapter
+            })
+        })
+        self.delegate = delegate
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        let specs = [windowOne, windowTwo] + (windowThree.map { [$0] } ?? [])
+        for _ in 1..<specs.count {
+            delegate.newWindow(nil)
+        }
+        settle("windows opened")
+
+        let controllers = delegate.windowControllersForTesting
+        XCTAssertEqual(controllers.count, specs.count)
+        for controller in controllers {
+            // Closing the last window quits the app; the test host must survive tearDown.
+            controller.requestApplicationTermination = {}
+        }
+        for (controller, windowSpecs) in zip(controllers, specs) {
+            controller.rootViewControllerForTesting.replaceWorklanes(
+                windowSpecs.map(worklaneState),
+                activeWorklaneID: windowSpecs.first.map { WorklaneID($0.id) }
+            )
+        }
+        settle("worklanes seeded", delay: 0.2)
+        return controllers
+    }
+
+    private func worklaneState(_ spec: Spec) -> WorklaneState {
+        var auxiliaryStates: [PaneID: PaneAuxiliaryState] = [:]
+        for pane in spec.panes {
+            var auxiliaryState = PaneAuxiliaryState()
+            auxiliaryState.raw.showsReadyStatus = true
+            auxiliaryStates[PaneID(pane)] = auxiliaryState
+            seededPaneIDs.insert(PaneID(pane))
+        }
+        return WorklaneState(
+            id: WorklaneID(spec.id),
+            title: spec.id,
+            paneStripState: PaneStripState(
+                panes: spec.panes.map {
+                    PaneState(
+                        id: PaneID($0),
+                        title: $0,
+                        sessionRequest: TerminalSessionRequest(workingDirectory: "/tmp")
+                    )
+                },
+                focusedPaneID: PaneID(spec.panes[0])
+            ),
+            auxiliaryStateByPaneID: auxiliaryStates
+        )
+    }
+
+    /// Sends a `pane move` request the way the server hands it to the handler:
+    /// the caller's target resolved through the registered windows first.
+    @discardableResult
+    private func send(
+        _ arguments: [String],
+        from pane: String,
+        in window: MainWindowController,
+        worklane: String
+    ) throws -> AgentIPCResponseResult {
+        try send(arguments, from: PaneID(pane), in: window, worklane: WorklaneID(worklane))
+    }
+
+    @discardableResult
+    private func send(
+        _ arguments: [String],
+        from pane: PaneID,
+        in window: MainWindowController,
+        worklane: WorklaneID
+    ) throws -> AgentIPCResponseResult {
+        let delegate = try XCTUnwrap(delegate)
+        let request = AgentIPCRequest(
+            kind: .pane, arguments: arguments, standardInput: nil, environment: [:],
+            expectsResponse: true, subcommand: PaneMoveIPC.subcommand
+        )
+        let target = AgentIPCTarget(windowID: window.windowID, worklaneID: worklane, paneID: pane)
+        guard let resolved = PaneIPCHandler.resolveTarget(target, appDelegate: delegate) else {
+            throw PaneRoutingError.paneNotFound
+        }
+        return try PaneIPCHandler.dispatch(
+            subcommand: .paneMove,
+            request: request,
+            target: resolved.target,
+            windowController: resolved.windowController,
+            appDelegate: delegate
+        )
+    }
+
+    private func settle(_ description: String = "settled", delay: TimeInterval = 0.1) {
+        let settled = expectation(description: description)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { settled.fulfill() }
+        wait(for: [settled], timeout: 3.0)
+    }
+
+    /// No pane a test seeded had its terminal closed: a move keeps the process.
+    private func assertNoSeededPaneClosed(file: StaticString = #filePath, line: UInt = #line) {
+        for paneID in seededPaneIDs {
+            XCTAssertEqual(adapters[paneID]?.closeCount ?? 0, 0, "closed \(paneID.rawValue)", file: file, line: line)
+        }
+    }
+
+    /// The pane still runs on the terminal it started with.
+    private func assertSameRuntime(
+        _ runtime: HostedSpyTerminalAdapter,
+        for pane: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(adapters[PaneID(pane)] === runtime, "\(pane) kept its terminal", file: file, line: line)
+        XCTAssertEqual(
+            adapterCreations.filter { $0 == PaneID(pane) }.count, 1,
+            "\(pane) was not recreated", file: file, line: line
+        )
+    }
+
+    // MARK: - Workspace view
+
+    /// Everything a move must not disturb beyond the moved pane, as strings
+    /// (window, worklane and pane IDs) so a test can spell the expectation.
+    private struct WorkspaceView: Equatable {
+        struct Worklane: Equatable {
+            var paneIDs: [String]
+            var focusedPaneID: String?
+        }
+
+        struct Window: Equatable {
+            var activeWorklaneID: String
+            var order: [String]
+            var worklanes: [String: Worklane]
+            var readyPaneIDs: Set<String>
+            var history: PaneFocusHistory
+
+            mutating func edit(_ id: String, _ body: (inout Worklane) -> Void) {
+                guard var worklane = worklanes[id] else {
+                    return XCTFail("no worklane \(id)")
+                }
+                body(&worklane)
+                worklanes[id] = worklane
+            }
+        }
+
+        var windows: [String: Window]
+
+        subscript(windowID: String) -> Window? {
+            windows[windowID]
+        }
+
+        mutating func edit(_ id: String, _ body: (inout Window) -> Void) {
+            guard var window = windows[id] else {
+                return XCTFail("no window \(id)")
+            }
+            body(&window)
+            windows[id] = window
+        }
+    }
+
+    /// Fails once per difference, so a log line names what moved instead of
+    /// dumping two whole workspaces.
+    private func assertView(
+        _ expected: WorkspaceView,
+        _ message: String = "",
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let actual = workspaceView()
+        let label = message.isEmpty ? "" : "\(message): "
+        func name(_ windowID: String) -> String {
+            String(windowID.prefix(7))
+        }
+        for windowID in Set(actual.windows.keys).union(expected.windows.keys).sorted() {
+            guard let a = actual[windowID], let e = expected[windowID] else {
+                XCTFail("\(label)window \(name(windowID)) \(actual[windowID] == nil ? "is gone" : "appeared")", file: file, line: line)
+                continue
+            }
+            if a.activeWorklaneID != e.activeWorklaneID {
+                XCTFail("\(label)\(name(windowID)) active worklane \(a.activeWorklaneID), expected \(e.activeWorklaneID)", file: file, line: line)
+            }
+            if a.order != e.order {
+                XCTFail("\(label)\(name(windowID)) worklane order \(a.order), expected \(e.order)", file: file, line: line)
+            }
+            if a.readyPaneIDs != e.readyPaneIDs {
+                XCTFail("\(label)\(name(windowID)) ready badges \(a.readyPaneIDs.sorted()), expected \(e.readyPaneIDs.sorted())", file: file, line: line)
+            }
+            if a.history != e.history {
+                XCTFail("\(label)\(name(windowID)) focus history changed", file: file, line: line)
+            }
+            for worklaneID in Set(a.worklanes.keys).union(e.worklanes.keys).sorted() where a.worklanes[worklaneID] != e.worklanes[worklaneID] {
+                XCTFail(
+                    "\(label)\(name(windowID)) \(worklaneID) is \(String(describing: a.worklanes[worklaneID])), expected \(String(describing: e.worklanes[worklaneID]))",
+                    file: file, line: line
+                )
+            }
+        }
+    }
+
+    private func workspaceView() -> WorkspaceView {
+        var windows: [String: WorkspaceView.Window] = [:]
+        for controller in delegate?.windowControllersForTesting ?? [] {
+            let store = controller.worklaneStore
+            windows[controller.key] = WorkspaceView.Window(
+                activeWorklaneID: store.activeWorklaneID.rawValue,
+                order: store.worklanes.map(\.id.rawValue),
+                worklanes: Dictionary(
+                    store.worklanes.map {
+                        ($0.id.rawValue, .init(paneIDs: $0.allPanes.map(\.id.rawValue), focusedPaneID: $0.focusedPaneID?.rawValue))
+                    },
+                    uniquingKeysWith: { first, _ in first }
+                ),
+                readyPaneIDs: Set(store.worklanes.flatMap { worklane in
+                    worklane.auxiliaryStateByPaneID.filter { $0.value.raw.showsReadyStatus }.map(\.key.rawValue)
+                }),
+                history: store.focusHistoryController.history
+            )
+        }
+        return WorkspaceView(windows: windows)
+    }
+
+    /// Pane rows per worklane as the sidebar renders them.
+    private func sidebarPaneRowCounts(in window: MainWindowController) -> [String: Int] {
+        guard let sidebar = window.window.contentView?.descendant(ofType: SidebarView.self) else {
+            XCTFail("no sidebar")
+            return [:]
+        }
+        return Dictionary(
+            sidebar.debugAccessForTesting.worklaneSummaries.map { ($0.worklaneID.rawValue, $0.paneRows.count) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+}
+
+private extension MainWindowController {
+    var key: String {
+        windowID.rawValue
+    }
+}
+
+private extension NSView {
+    func descendant<T: NSView>(ofType type: T.Type) -> T? {
+        if let view = self as? T {
+            return view
+        }
+        for subview in subviews {
+            if let match = subview.descendant(ofType: type) {
+                return match
+            }
+        }
+        return nil
+    }
+}

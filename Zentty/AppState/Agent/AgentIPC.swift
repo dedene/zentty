@@ -1247,7 +1247,7 @@ final class AgentIPCServer: @unchecked Sendable {
         )
     }
 
-    private static func errorCode(for error: Error) -> String {
+    static func errorCode(for error: Error) -> String {
         switch error {
         case AgentIPCError.invalidMessage:
             return "invalid_message"
