@@ -30,9 +30,7 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
         XCTAssertEqual(focusedPaneID(in: "B", of: store), PaneID("b1"))
         XCTAssertEqual(snapshot(of: store), before)
-        XCTAssertTrue(changes.contains(.paneStructure(WorklaneID("A"))), "\(changes)")
-        XCTAssertTrue(changes.contains(.paneStructure(WorklaneID("B"))), "\(changes)")
-        XCTAssertFalse(changes.contains(.activeWorklaneChanged), "\(changes)")
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .paneStructure(WorklaneID("B"))])
     }
 
     func test_moving_the_last_pane_out_of_a_background_worklane_removes_it_and_keeps_the_view_unchanged() {
@@ -52,25 +50,29 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
         XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
         XCTAssertEqual(snapshot(of: store), before)
-        XCTAssertTrue(changes.contains(.worklaneListChanged), "\(changes)")
-        XCTAssertFalse(changes.contains(.activeWorklaneChanged), "\(changes)")
+        XCTAssertEqual(changes, [.worklaneListChanged])
     }
 
+    /// The destination (C) is not the worklane next to the emptied one (B), so
+    /// the view cannot land on it by the neighbour fallback.
     func test_moving_the_last_pane_out_of_the_active_worklane_selects_the_destination() {
         let store = makeStore(active: "A", sourcePanes: ["a1"])
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
 
         store.transferPaneToWorklane(
             paneID: PaneID("a1"),
-            targetWorklaneID: WorklaneID("B"),
+            targetWorklaneID: WorklaneID("C"),
             sourceWorklaneID: WorklaneID("A"),
             activatesTarget: false,
             singleColumnWidth: singleColumnWidth
         )
 
         XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
-        XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
-        XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
-        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("b1"), "the destination keeps its own focus")
+        XCTAssertEqual(paneIDs(in: "C", of: store), ["c1", "a1"])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("C"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("c1"), "the destination keeps its own focus")
+        XCTAssertEqual(changes, [.worklaneListChanged])
     }
 
     func test_moving_with_activation_from_a_background_worklane_selects_the_destination_and_focuses_the_pane() {
@@ -90,7 +92,7 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
         XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
         XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
-        XCTAssertTrue(changes.contains(.activeWorklaneChanged), "\(changes)")
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .activeWorklaneChanged])
     }
 
     func test_transfer_without_a_source_still_moves_from_the_active_worklane_and_activates_the_destination() {
@@ -108,14 +110,15 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
         XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
         XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
-        XCTAssertTrue(changes.contains(.paneStructure(WorklaneID("A"))), "\(changes)")
-        XCTAssertTrue(changes.contains(.activeWorklaneChanged), "\(changes)")
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .activeWorklaneChanged])
     }
 
     // MARK: - Keyboard focus in the destination
 
     func test_moving_a_pane_into_the_active_worklane_keeps_its_focused_pane() {
         let store = makeStore(active: "C")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
         let before = snapshot(of: store)
 
         store.transferPaneToWorklane(
@@ -130,10 +133,13 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(paneIDs(in: "C", of: store), ["c1", "a1"])
         XCTAssertEqual(focusedPaneID(in: "C", of: store), PaneID("c1"))
         XCTAssertEqual(snapshot(of: store), before)
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .paneStructure(WorklaneID("C"))])
     }
 
     func test_moving_the_focused_pane_out_of_the_active_worklane_into_a_background_one_keeps_the_destination_focus() {
         let store = makeStore(active: "A")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
         let history = store.focusHistoryController.history
 
         store.transferPaneToWorklane(
@@ -150,6 +156,7 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(focusedPaneID(in: "A", of: store), PaneID("a2"), "the source picks its next focus")
         XCTAssertEqual(store.focusHistoryController.history, history)
         XCTAssertNil(store.focusHistoryController.pendingReference)
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .paneStructure(WorklaneID("B"))])
     }
 
     func test_a_focused_float_in_the_destination_keeps_focus_when_a_tile_arrives_without_activation() throws {
@@ -199,13 +206,18 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
             XCTAssertEqual(paneIDs(in: "A", of: store), ["a2"], "\(placement)")
             XCTAssertEqual(paneIDs(in: "wl_new", of: store), ["a1"], "\(placement)")
             XCTAssertEqual(snapshot(of: store), before, "\(placement)")
-            XCTAssertTrue(changes.contains(.worklaneListChanged), "\(placement) \(changes)")
-            XCTAssertFalse(changes.contains(.activeWorklaneChanged), "\(placement) \(changes)")
+            XCTAssertEqual(
+                changes,
+                [.paneStructure(WorklaneID("A")), .paneStructure(WorklaneID("wl_new")), .worklaneListChanged],
+                "\(placement)"
+            )
         }
     }
 
     func test_moving_a_pane_to_a_new_worklane_with_activation_selects_it() {
         let store = makeStore()
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
 
         store.transferPaneToNewWorklane(
             paneID: PaneID("a1"),
@@ -217,10 +229,13 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(store.worklanes.map(\.id.rawValue), ["A", "wl_new", "B", "C"])
         XCTAssertEqual(store.activeWorklaneID, WorklaneID("wl_new"))
         XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .activeWorklaneChanged, .worklaneListChanged])
     }
 
     func test_moving_the_only_pane_of_a_background_worklane_to_a_new_worklane_moves_the_worklane_and_keeps_the_view() {
         let store = makeStore(sourcePanes: ["a1"], placement: .end)
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
         let before = snapshot(of: store)
 
         store.transferPaneToNewWorklane(
@@ -233,10 +248,13 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(store.worklanes.map(\.id.rawValue), ["B", "C", "A"])
         XCTAssertEqual(paneIDs(in: "A", of: store), ["a1"])
         XCTAssertEqual(snapshot(of: store), before)
+        XCTAssertEqual(changes, [.worklaneListChanged])
     }
 
     func test_new_worklane_transfer_without_a_source_still_moves_from_the_active_worklane_and_activates_it() {
         let store = makeStore(active: "A")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
 
         store.transferPaneToNewWorklane(
             paneID: PaneID("a1"),
@@ -246,6 +264,7 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(store.worklanes.map(\.id.rawValue), ["A", "wl_new", "B", "C"])
         XCTAssertEqual(paneIDs(in: "wl_new", of: store), ["a1"])
         XCTAssertEqual(store.activeWorklaneID, WorklaneID("wl_new"))
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .activeWorklaneChanged, .worklaneListChanged])
     }
 
     // MARK: - Other window, existing destination
@@ -269,8 +288,7 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(paneIDs(in: "Y", of: destination), ["y1", "s1"])
         XCTAssertEqual(focusedPaneID(in: "Y", of: destination), PaneID("y1"))
         XCTAssertEqual(snapshot(of: destination), expected)
-        XCTAssertTrue(changes.contains(.paneStructure(WorklaneID("Y"))), "\(changes)")
-        XCTAssertFalse(changes.contains(.activeWorklaneChanged), "\(changes)")
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("Y"))])
     }
 
     func test_inserting_an_extracted_pane_into_the_active_worklane_without_activation_keeps_its_focused_pane() throws {
@@ -312,6 +330,29 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(focusedPaneID(in: "Y", of: destination), floatID)
     }
 
+    func test_an_extracted_pane_lands_as_a_new_column_next_to_a_full_stack() throws {
+        // `insertExtractedPane` never names a column to stack into, so a column
+        // too full to take another pane (`insertPaneIntoColumn` refuses it)
+        // cannot lose the pane.
+        let destination = WorklaneStore(
+            worklanes: [makeStackedWorklane("X", stackedPanes: (1...8).map { "x\($0)" })],
+            activeWorklaneID: WorklaneID("X")
+        )
+        let payload = try extractedPayload(paneID: "s1")
+
+        XCTAssertTrue(destination.insertExtractedPane(
+            payload,
+            intoWorklane: WorklaneID("X"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        ))
+
+        let columns = try XCTUnwrap(destination.activeWorklane?.paneStripState.columns)
+        XCTAssertEqual(columns.map { $0.panes.map(\.id.rawValue) }.last, ["s1"])
+        XCTAssertEqual(columns.count, 2)
+        XCTAssertEqual(destination.activeWorklane?.focusedPaneID, PaneID("x1"))
+    }
+
     func test_inserting_an_extracted_pane_by_default_selects_the_destination_and_focuses_the_pane() throws {
         let destination = makeDestinationStore(active: "X")
         let payload = try extractedPayload(paneID: "s1")
@@ -327,13 +368,18 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(paneIDs(in: "Y", of: destination), ["y1", "s1"])
         XCTAssertEqual(destination.activeWorklaneID, WorklaneID("Y"))
         XCTAssertEqual(destination.activeWorklane?.focusedPaneID, PaneID("s1"))
-        XCTAssertTrue(changes.contains(.activeWorklaneChanged), "\(changes)")
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("Y")), .activeWorklaneChanged])
     }
 
     // MARK: - Explicit source is authoritative
 
+    /// The pane's real worklane (A) is the active one and the named source (C)
+    /// is not: a transfer that ignored the source and used the active worklane
+    /// would move `a1`.
     func test_a_source_that_does_not_hold_the_pane_changes_nothing() {
-        let store = makeStore()
+        let store = makeStore(active: "A")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
         let worklanesBefore = store.worklanes
         let before = snapshot(of: store)
 
@@ -352,6 +398,359 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         )
 
         XCTAssertEqual(store.worklanes, worklanesBefore)
+        XCTAssertEqual(snapshot(of: store), before)
+        XCTAssertEqual(changes, [])
+    }
+
+    func test_an_unknown_source_or_destination_changes_nothing() {
+        let store = makeStore(active: "A")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+        let worklanesBefore = store.worklanes
+        let before = snapshot(of: store)
+
+        for (source, target) in [("missing", "B"), ("A", "missing"), ("A", "A")] {
+            store.transferPaneToWorklane(
+                paneID: PaneID("a2"),
+                targetWorklaneID: WorklaneID(target),
+                sourceWorklaneID: WorklaneID(source),
+                activatesTarget: false,
+                singleColumnWidth: singleColumnWidth
+            )
+        }
+        store.transferPaneToNewWorklane(
+            paneID: PaneID("a2"),
+            sourceWorklaneID: WorklaneID("missing"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes, worklanesBefore)
+        XCTAssertEqual(snapshot(of: store), before)
+        XCTAssertEqual(changes, [])
+    }
+
+
+    // MARK: - The other rows of the case table
+
+    func test_moving_a_pane_that_is_not_focused_out_of_the_active_worklane_keeps_every_focus() {
+        let store = makeStore(active: "A")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+        let before = snapshot(of: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a2"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(paneIDs(in: "A", of: store), ["a1"])
+        XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a2"])
+        XCTAssertEqual(focusedPaneID(in: "A", of: store), PaneID("a1"))
+        XCTAssertEqual(focusedPaneID(in: "B", of: store), PaneID("b1"))
+        XCTAssertEqual(snapshot(of: store), before)
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .paneStructure(WorklaneID("B"))])
+    }
+
+    func test_moving_the_last_pane_out_of_the_active_worklane_by_default_selects_the_destination() {
+        let store = makeStore(active: "A", sourcePanes: ["a1"])
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: true,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
+        XCTAssertEqual(changes, [.worklaneListChanged])
+    }
+
+    func test_with_activation_a_background_source_moving_into_the_active_worklane_focuses_the_pane() {
+        let store = makeStore(active: "B")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: true,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
+        XCTAssertEqual(changes, [.paneStructure(WorklaneID("A")), .activeWorklaneChanged])
+    }
+
+    func test_with_activation_the_last_pane_of_a_background_worklane_moving_into_the_active_one_focuses_the_pane() {
+        let store = makeStore(active: "B", sourcePanes: ["a1"])
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: true,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
+        XCTAssertEqual(changes, [.worklaneListChanged])
+    }
+
+    func test_the_last_pane_of_a_background_worklane_moving_into_the_active_one_keeps_its_focus() throws {
+        let store = makeStore(active: "B", sourcePanes: ["a1"])
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+        let before = snapshot(of: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
+        XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
+        XCTAssertEqual(snapshot(of: store), before)
+        XCTAssertEqual(changes, [.worklaneListChanged])
+    }
+
+    func test_a_focused_float_keeps_focus_when_the_last_pane_of_a_background_worklane_arrives() throws {
+        let store = makeStore(active: "B", sourcePanes: ["a1"])
+        let floatID = try XCTUnwrap(store.newFloat(
+            request: TerminalSessionRequest(workingDirectory: "/tmp"),
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800),
+            lifetime: .persistent
+        ))
+        XCTAssertEqual(focusedPaneID(in: "B", of: store), floatID)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
+        XCTAssertEqual(focusedPaneID(in: "B", of: store), floatID)
+    }
+
+    func test_with_activation_the_last_pane_of_a_background_worklane_selects_a_background_destination() {
+        let store = makeStore(active: "C", sourcePanes: ["a1"])
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: true,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
+        XCTAssertEqual(changes, [.worklaneListChanged])
+    }
+
+    func test_moving_a_pane_that_is_not_focused_to_a_new_worklane_keeps_the_view() {
+        let store = makeStore(active: "A")
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+        let before = snapshot(of: store)
+
+        store.transferPaneToNewWorklane(
+            paneID: PaneID("a2"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(paneIDs(in: "A", of: store), ["a1"])
+        XCTAssertEqual(paneIDs(in: "wl_new", of: store), ["a2"])
+        XCTAssertEqual(focusedPaneID(in: "wl_new", of: store), PaneID("a2"))
+        XCTAssertEqual(snapshot(of: store), before)
+        XCTAssertEqual(
+            changes,
+            [.paneStructure(WorklaneID("A")), .paneStructure(WorklaneID("wl_new")), .worklaneListChanged]
+        )
+    }
+
+    func test_moving_a_pane_that_is_stacked_with_others_lands_it_as_a_new_column() throws {
+        // The CLI never names a position, so a full column in the destination
+        // cannot refuse it (`insertPaneIntoColumn` is only reached with one).
+        let store = WorklaneStore(
+            worklanes: [
+                makeWorklane("A", panes: ["a1", "a2"]),
+                makeStackedWorklane("S", stackedPanes: (1...8).map { "s\($0)" }),
+            ],
+            activeWorklaneID: WorklaneID("A")
+        )
+        let before = snapshot(of: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a2"),
+            targetWorklaneID: WorklaneID("S"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        let stacked = try XCTUnwrap(store.worklanes.first { $0.id == WorklaneID("S") })
+        XCTAssertEqual(paneIDs(in: "A", of: store), ["a1"])
+        XCTAssertEqual(stacked.paneStripState.columns.map { $0.panes.map(\.id.rawValue) }.last, ["a2"])
+        XCTAssertEqual(stacked.paneStripState.columns.count, 2)
+        XCTAssertEqual(stacked.focusedPaneID, PaneID("s1"))
+        XCTAssertEqual(snapshot(of: store), before)
+    }
+
+    // MARK: - A worklane that is only its lone pane
+
+    func test_moving_the_lone_pane_of_the_active_worklane_to_a_new_slot_moves_the_worklane() {
+        for activates in [true, false] {
+            let store = makeStore(active: "A", sourcePanes: ["a1"], placement: .end)
+            var changes: [WorklaneChange] = []
+            store.subscribe { changes.append($0) }
+
+            store.transferPaneToNewWorklane(
+                paneID: PaneID("a1"),
+                sourceWorklaneID: WorklaneID("A"),
+                activatesTarget: activates,
+                singleColumnWidth: singleColumnWidth
+            )
+
+            XCTAssertEqual(store.worklanes.map(\.id.rawValue), ["B", "C", "A"], "activates \(activates)")
+            XCTAssertEqual(store.activeWorklaneID, WorklaneID("A"), "activates \(activates)")
+            XCTAssertEqual(changes, [.worklaneListChanged], "activates \(activates)")
+        }
+    }
+
+    /// The pane's worklane is the one `--follow` asks for, so it becomes the
+    /// active one even though no pane moved between worklanes.
+    func test_following_the_lone_pane_of_a_background_worklane_selects_its_worklane() {
+        let store = makeStore(active: "C", sourcePanes: ["a1"], placement: .end)
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        store.transferPaneToNewWorklane(
+            paneID: PaneID("a1"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: true,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id.rawValue), ["B", "C", "A"])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("A"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
+        XCTAssertEqual(changes, [.worklaneListChanged, .activeWorklaneChanged])
+    }
+
+    // MARK: - A source kept alive only by an overlay
+
+    /// Overlays never keep a worklane alive, but they count as live panes
+    /// until the next structural notification closes or moves them. The view
+    /// still goes to the destination when that was the worklane on screen.
+    func test_the_destination_is_selected_when_the_active_source_only_has_an_overlay_left() throws {
+        let store = makeStore(active: "B")
+        try openOverlay(on: "b1", placement: .pane, in: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("b1"),
+            targetWorklaneID: WorklaneID("C"),
+            sourceWorklaneID: WorklaneID("B"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("A"), WorklaneID("C")])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("C"))
+        XCTAssertTrue(paneIDs(in: "C", of: store).contains("b1"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("c1"), "the destination keeps its own focus")
+    }
+
+    func test_the_destination_is_selected_when_the_active_source_only_has_a_worklane_overlay_left() throws {
+        let store = makeStore(active: "B")
+        let overlayID = try openOverlay(on: "b1", placement: .worklane, in: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("b1"),
+            targetWorklaneID: WorklaneID("C"),
+            sourceWorklaneID: WorklaneID("B"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("A"), WorklaneID("C")])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("C"))
+        XCTAssertNil(store.worklaneIndex(containingPane: overlayID), "a worklane overlay closes with its last pane")
+    }
+
+    func test_the_new_worklane_is_selected_when_the_active_source_only_has_an_overlay_left() throws {
+        let store = makeStore(active: "B")
+        try openOverlay(on: "b1", placement: .pane, in: store)
+
+        store.transferPaneToNewWorklane(
+            paneID: PaneID("b1"),
+            sourceWorklaneID: WorklaneID("B"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertNil(store.worklanes.first { $0.id == WorklaneID("B") })
+        XCTAssertEqual(paneIDs(in: "wl_new", of: store).first, "b1")
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("wl_new"))
+    }
+
+    func test_with_activation_the_destination_is_selected_when_the_source_only_has_an_overlay_left() throws {
+        let store = makeStore(active: "B")
+        try openOverlay(on: "b1", placement: .pane, in: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("b1"),
+            targetWorklaneID: WorklaneID("C"),
+            sourceWorklaneID: WorklaneID("B"),
+            activatesTarget: true,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("A"), WorklaneID("C")])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("C"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("b1"))
+    }
+
+    func test_a_background_source_with_only_an_overlay_left_leaves_the_view_alone() throws {
+        let store = makeStore(active: "C")
+        try openOverlay(on: "b1", placement: .pane, in: store)
+        let before = snapshot(of: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("b1"),
+            targetWorklaneID: WorklaneID("A"),
+            sourceWorklaneID: WorklaneID("B"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("A"), WorklaneID("C")])
         XCTAssertEqual(snapshot(of: store), before)
     }
 
@@ -416,6 +815,44 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
             ),
             auxiliaryStateByPaneID: auxiliaryStates
         )
+    }
+
+    /// A worklane whose only column stacks `stackedPanes` vertically.
+    private func makeStackedWorklane(_ id: String, stackedPanes: [String]) -> WorklaneState {
+        let column = PaneColumnState(
+            id: PaneColumnID("col_\(id)"),
+            panes: stackedPanes.map { PaneState(id: PaneID($0), title: $0) },
+            width: 400,
+            focusedPaneID: PaneID(stackedPanes[0]),
+            lastFocusedPaneID: PaneID(stackedPanes[0])
+        )
+        return WorklaneState(
+            id: WorklaneID(id),
+            title: id,
+            paneStripState: PaneStripState(columns: [column], focusedColumnID: column.id),
+            nextPaneNumber: stackedPanes.count + 1
+        )
+    }
+
+    @discardableResult
+    private func openOverlay(
+        on owner: String,
+        placement: OverlayPlacement,
+        in store: WorklaneStore
+    ) throws -> PaneID {
+        try store.openOverlayFloat(
+            on: PaneID(owner),
+            request: OverlayFloatRequest(
+                command: "/bin/echo hi",
+                workingDirectory: "/tmp",
+                waitAfterCommand: false,
+                placement: placement,
+                sizePercent: 100,
+                follow: false,
+                notify: false
+            ),
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800)
+        ).id
     }
 
     private func paneIDs(in worklaneID: String, of store: WorklaneStore) -> [String] {
