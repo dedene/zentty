@@ -1414,10 +1414,17 @@ final class AgentIPCServer: @unchecked Sendable {
             return matches[0]
         }
 
+        // A pane keeps the ZENTTY_WINDOW_ID and ZENTTY_WORKLANE_ID its shell started with when it
+        // moves, so selectors default to the window and worklane the calling pane is in now.
+        let callerMatches = envPaneID.map { candidates(filteredByPane: $0) } ?? []
+        let caller = callerMatches.count == 1 ? callerMatches[0] : nil
+        let defaultWindowID = caller?.windowID ?? envWindowID
+        let defaultWorklaneID = caller?.worklaneID ?? envWorklaneID
+
         if let explicitPaneID {
             let match = try resolveSingle(
                 candidates(
-                    filteredByWindow: explicitWindowID ?? envWindowID,
+                    filteredByWindow: explicitWindowID ?? defaultWindowID,
                     filteredByWorklane: explicitWorklaneID,
                     filteredByPane: explicitPaneID
                 )
@@ -1430,13 +1437,13 @@ final class AgentIPCServer: @unchecked Sendable {
         }
 
         if let explicitPaneIndex {
-            let targetWorklaneID = explicitWorklaneID ?? envWorklaneID
+            let targetWorklaneID = explicitWorklaneID ?? defaultWorklaneID
             guard let targetWorklaneID else {
                 throw PaneRoutingError.missingTargetContext
             }
 
             let matchingWindows = windows.filter { controller in
-                (explicitWindowID ?? envWindowID).map { controller.windowID == $0 } ?? true
+                (explicitWindowID ?? defaultWindowID).map { controller.windowID == $0 } ?? true
                     && controller.discoveryWorkspaceState.worklanes.contains(where: { $0.id == targetWorklaneID })
             }
             guard matchingWindows.count == 1 else {
