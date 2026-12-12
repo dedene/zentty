@@ -431,6 +431,31 @@ A delegated subagent can still block the session. Its `PermissionRequest` or `qu
 
 Muse session ids are UUIDs, resumable with `muse resume <uuid>`. Without one, restore falls back to `muse resume --last` in the pane's working directory.
 
+## Kiro CLI
+
+Wrapped `kiro-cli` launches inject Kiro V3 standalone hooks via a temporary `KIRO_HOME` overlay so the user's real `~/.kiro` stays untouched.
+
+The overlay:
+
+- symlinks every entry of the real Kiro home (`$KIRO_HOME` or `~/.kiro`) except `hooks/`, so settings, sessions, agents, skills and auth write through to the real home
+- creates a real `hooks/` directory that symlinks the user's own hook files and adds Zentty's `hooks/zentty.json` (`{"version": "v1", "hooks": [...]}`); a user file already named `zentty.json` is linked as `user-zentty.json`
+
+Only bare `kiro-cli` and `kiro-cli chat` bootstrap. Management subcommands (`login`, `logout`, `whoami`, `settings`, `mcp`, `agent`, `integrations`, …) and early-exit flags (`--help`, `--version`, `--list-models`, `--list-sessions`, `--delete-session`, `--sessions`) pass straight through. Set `ZENTTY_KIRO_HOOKS_DISABLED=1` to bypass the overlay.
+
+Zentty registers these hooks, each calling `zentty ipc agent-event --adapter=kiro <event>`:
+
+- `SessionStart` -> session register + PID attach (no `.starting` lifecycle payload, because Kiro V3 fires `SessionStart` and `UserPromptSubmit` concurrently on turn 1)
+- `UserPromptSubmit` -> `running` + PID attach
+- `PreToolUse` (matcher `.*`) -> `running`; question tools (`ask_user`, `ask_user_question`, `AskUserQuestion`) -> `needs-input` (`question`)
+- `PermissionRequest` -> `needs-input` (`approval`) with tool name and input summary
+- `PostToolUse` (matcher `.*`) -> `running` (`tool-activity`, clearing pending approval/question prompts)
+- `Stop` -> `idle`
+- `SessionEnd` -> clear session + PID mapping
+
+### Session restore
+
+Kiro CLI V3 session ids use `sess_<uuid>` (V2 uses bare UUIDs), resumable with `kiro-cli chat --resume-id <id>`. Without a session id, restore falls back to `kiro-cli chat --resume` in the pane's working directory.
+
 ## Pi
 
 Wrapped `pi` launches inject an ephemeral coding-agent extension with `-e <bundle>/pi/extensions/zentty-pi-zentty.js`. The extension shares implementation with OMP via `shared/pi-family/zentty-pi-family-zentty.js` and emits canonical JSON through `zentty ipc agent-event`.

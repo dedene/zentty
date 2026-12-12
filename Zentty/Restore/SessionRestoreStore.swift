@@ -883,7 +883,7 @@ enum SessionRestoreDraftExporter {
 
     private static func restoreIdentityRequirement(for tool: AgentTool) -> RestoreIdentityRequirement {
         switch tool {
-        case .amp, .claudeCode, .codex, .copilot, .cursor, .droid, .kimi, .openCode, .hermes, .vibe, .devin, .muse:
+        case .amp, .claudeCode, .codex, .copilot, .cursor, .droid, .kimi, .openCode, .hermes, .vibe, .devin, .muse, .kiro:
             return .sessionID
         case .gemini, .pi, .omp, .grok, .agy, .smallHarness:
             return .workingDirectory
@@ -1170,6 +1170,22 @@ enum AgentResumeCommandBuilder {
                 return nil
             }
             return "muse resume \(sessionID)"
+        case .kiro:
+            // Kiro CLI V3 session ids are `sess_<uuid>` (V2 uses bare UUIDs),
+            // resumable via `kiro-cli chat --resume-id <id>`. Without one,
+            // `--resume` reopens the most recent local session in this directory.
+            if draft.sessionID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                guard hasWorkingDirectory(draft) else {
+                    logRejectedWorkingDirectory(for: draft)
+                    return nil
+                }
+                return "kiro-cli chat --resume"
+            }
+            guard let sessionID = validatedKiroSessionID(from: draft.sessionID) else {
+                logRejectedSessionID(for: draft)
+                return nil
+            }
+            return "kiro-cli chat --resume-id \(sessionID)"
         case .custom(let name):
             guard let resume = AgentManifestRegistry.provider()
                 .manifest(displayName: name)?.resume
@@ -1355,6 +1371,22 @@ enum AgentResumeCommandBuilder {
 
     private static func validatedMuseSessionID(from sessionID: String) -> String? {
         guard let uuid = UUID(uuidString: sessionID) else {
+            return nil
+        }
+        return uuid.uuidString.lowercased()
+    }
+
+    /// Kiro CLI V3 uses `sess_<uuid>`; V2 and cloud sessions use bare UUIDs.
+    private static func validatedKiroSessionID(from sessionID: String) -> String? {
+        let trimmed = sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("sess_") {
+            let uuidPart = String(trimmed.dropFirst("sess_".count))
+            guard let uuid = UUID(uuidString: uuidPart) else {
+                return nil
+            }
+            return "sess_" + uuid.uuidString.lowercased()
+        }
+        guard let uuid = UUID(uuidString: trimmed) else {
             return nil
         }
         return uuid.uuidString.lowercased()

@@ -510,6 +510,60 @@ final class AgentResumeCommandBuilderTests: XCTestCase {
         XCTAssertNil(AgentResumeCommandBuilder.command(for: draft))
     }
 
+    func test_builder_returns_kiro_resume_command_for_v3_and_v2_session_ids() {
+        let v3Draft = PaneRestoreDraft(
+            paneID: "pane-kiro",
+            kind: .agentResume,
+            toolName: "Kiro",
+            sessionID: "sess_95D05BE0-57A3-452F-A7D7-CC67771558CA",
+            workingDirectory: "/tmp/project",
+            trackedPID: 4242
+        )
+        XCTAssertEqual(
+            AgentResumeCommandBuilder.command(for: v3Draft),
+            "kiro-cli chat --resume-id sess_95d05be0-57a3-452f-a7d7-cc67771558ca"
+        )
+
+        let v2Draft = PaneRestoreDraft(
+            paneID: "pane-kiro",
+            kind: .agentResume,
+            toolName: "Kiro",
+            sessionID: "37AD4A06-78F5-4880-AD4C-E74ACB07B5F3",
+            workingDirectory: "/tmp/project",
+            trackedPID: 4242
+        )
+        XCTAssertEqual(
+            AgentResumeCommandBuilder.command(for: v2Draft),
+            "kiro-cli chat --resume-id 37ad4a06-78f5-4880-ad4c-e74acb07b5f3"
+        )
+    }
+
+    func test_builder_returns_kiro_directory_resume_when_session_id_blank_and_cwd_present() {
+        let draft = PaneRestoreDraft(
+            paneID: "pane-kiro",
+            kind: .agentResume,
+            toolName: "Kiro",
+            sessionID: "",
+            workingDirectory: "/tmp/project",
+            trackedPID: 4242
+        )
+
+        XCTAssertEqual(AgentResumeCommandBuilder.command(for: draft), "kiro-cli chat --resume")
+    }
+
+    func test_builder_returns_nil_for_kiro_when_session_id_is_invalid() {
+        let draft = PaneRestoreDraft(
+            paneID: "pane-kiro",
+            kind: .agentResume,
+            toolName: "Kiro",
+            sessionID: "sess_abc;rm -rf /",
+            workingDirectory: "/tmp/project",
+            trackedPID: 4242
+        )
+
+        XCTAssertNil(AgentResumeCommandBuilder.command(for: draft))
+    }
+
     func test_builder_returns_gemini_resume_command_when_working_directory_exists_without_session_id() {
         let draft = PaneRestoreDraft(
             paneID: "pane-gemini",
