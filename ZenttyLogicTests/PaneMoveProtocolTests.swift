@@ -100,7 +100,11 @@ final class PaneMoveProtocolTests: XCTestCase {
                 .notAStripPane(paneID: "pn_3", state: "minimized"),
                 "Pane pn_3 is minimized; dock it first with 'zentty pane dock pn_3'."
             ),
-            (.busy, "Zentty is in the middle of a pane drag or worklane preview. Try again once it ends."),
+            (
+                .busy(windowID: "wd_1"),
+                "Window wd_1 is busy: a pane drag, divider drag, float gesture or worklane preview is in progress. "
+                    + "Nothing was moved; try again once it ends, retrying is safe."
+            ),
             (.worklaneNotFound("wl_x"), "No worklane with id 'wl_x' in any window."),
             (
                 .ambiguousDestination(worklaneID: "wl_x", windowIDs: ["wd_1", "wd_2"]),
@@ -122,7 +126,7 @@ final class PaneMoveProtocolTests: XCTestCase {
             (.repeatedOption("--to-worklane"), "unexpected_argument"),
             (.unexpectedArgument("--bogus"), "unexpected_argument"),
             (.notAStripPane(paneID: "pn_1", state: "floating"), "pane_not_movable"),
-            (.busy, "busy"),
+            (.busy(windowID: "wd_1"), "busy"),
             (.worklaneNotFound("wl_x"), "worklane_not_found"),
             (.ambiguousDestination(worklaneID: "wl_x", windowIDs: ["wd_1", "wd_2"]), "worklane_ambiguous"),
             (.notMoved(paneID: "pn_1"), "move_failed"),

@@ -445,10 +445,10 @@ final class PaneMoveHostedTests: XCTestCase {
         let busy = workspaceView()
 
         XCTAssertThrowsError(try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")) {
-            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy(windowID: one.key))
         }
         XCTAssertThrowsError(try send(["--to-worklane", "new"], from: "a1", in: one, worklane: "wl_a")) {
-            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy(windowID: one.key))
         }
         settle()
         assertView(busy)
@@ -477,7 +477,7 @@ final class PaneMoveHostedTests: XCTestCase {
         let busy = workspaceView()
 
         XCTAssertThrowsError(try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")) {
-            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy(windowID: one.key))
         }
         assertView(busy, "straight after the refusal")
 
@@ -498,7 +498,7 @@ final class PaneMoveHostedTests: XCTestCase {
         let busy = workspaceView()
 
         XCTAssertThrowsError(try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")) {
-            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy(windowID: one.key))
         }
         assertView(busy, "straight after the refusal")
 
@@ -517,7 +517,9 @@ final class PaneMoveHostedTests: XCTestCase {
         let busy = workspaceView()
 
         XCTAssertThrowsError(try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")) {
-            XCTAssertEqual($0 as? PaneMoveIPCError, .busy)
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy(windowID: two.key), "the busy window is the destination's")
+            XCTAssertTrue($0.localizedDescription.contains(two.key), $0.localizedDescription)
+            XCTAssertTrue($0.localizedDescription.contains("retrying is safe"), $0.localizedDescription)
         }
         settle()
 

@@ -24,7 +24,9 @@ enum PaneMoveIPCError: LocalizedError, Equatable {
     case unexpectedArgument(String)
     /// `state` is `floating`, `picture-in-picture` or `minimized`.
     case notAStripPane(paneID: String, state: String)
-    case busy
+    /// `windowID` is the window with a drag, divider drag, float gesture or
+    /// worklane preview in progress: the pane's own, or the destination's.
+    case busy(windowID: String)
     case worklaneNotFound(String)
     case ambiguousDestination(worklaneID: String, windowIDs: [String])
     case notMoved(paneID: String)
