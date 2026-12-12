@@ -128,6 +128,76 @@ final class MovedPaneRoutingTests: XCTestCase {
         XCTAssertEqual(focus(in: two), ["wl_x", "x1"])
     }
 
+    // MARK: - Pane token
+
+    func test_a_moved_pane_can_name_itself_with_the_token_its_shell_started_with() throws {
+        let (one, two) = try makeWindows()
+        let old = environment(of: "a1", in: one, worklane: "wl_a")
+
+        move("a1", from: one, to: one, worklane: "wl_b")
+        one.worklaneStore.selectWorklane(id: WorklaneID("wl_c"))
+        let withinWindow = try send(pane: .focus, ["--pane-id", "a1"], environment: old)
+        XCTAssertTrue(withinWindow.ok, "\(String(describing: withinWindow.error))")
+        XCTAssertEqual(focus(in: one), ["wl_b", "a1"])
+
+        move("a1", from: one, to: two, worklane: "wl_x")
+        two.worklaneStore.selectWorklane(id: WorklaneID("wl_y"))
+        let acrossWindows = try send(pane: .focus, ["--pane-id", "a1"], environment: old)
+        XCTAssertTrue(acrossWindows.ok, "\(String(describing: acrossWindows.error))")
+        XCTAssertEqual(focus(in: two), ["wl_x", "a1"])
+    }
+
+    func test_a_pane_token_is_still_refused_for_another_pane_after_either_moved() throws {
+        let (one, two) = try makeWindows()
+        let a1 = environment(of: "a1", in: one, worklane: "wl_a")
+        let a2 = environment(of: "a2", in: one, worklane: "wl_a")
+        move("a1", from: one, to: two, worklane: "wl_x")
+        one.worklaneStore.selectWorklane(id: WorklaneID("wl_c"))
+        two.worklaneStore.selectWorklane(id: WorklaneID("wl_y"))
+        var forged = a1
+        forged["ZENTTY_PANE_ID"] = "a2"
+
+        let requests: [(String, [String], [String: String])] = [
+            ("the moved pane's token for a pane that stayed",
+             ["--window-id", one.windowIDForTesting.rawValue, "--pane-id", "a2"], a1),
+            ("a pane that stayed, with its own token, for the pane that moved",
+             ["--window-id", two.windowIDForTesting.rawValue, "--pane-id", "a1"], a2),
+            ("an environment naming the other pane with the moved pane's token",
+             ["--window-id", one.windowIDForTesting.rawValue, "--pane-id", "a2"], forged),
+        ]
+        for (description, arguments, environment) in requests {
+            let answer = try send(pane: .focus, arguments, environment: environment)
+            XCTAssertEqual(answer.error?.code, "invalid_pane_token", description)
+        }
+        XCTAssertEqual(focus(in: one), ["wl_c", "c1"], "the refused requests changed nothing")
+        XCTAssertEqual(focus(in: two), ["wl_y", "y1"], "the refused requests changed nothing")
+    }
+
+    func test_a_token_from_another_launch_or_altered_is_still_refused_for_a_moved_pane() throws {
+        let (one, two) = try makeWindows()
+        let old = environment(of: "a1", in: one, worklane: "wl_a")
+        move("a1", from: one, to: two, worklane: "wl_x")
+        two.worklaneStore.selectWorklane(id: WorklaneID("wl_y"))
+
+        let token = try XCTUnwrap(old["ZENTTY_PANE_TOKEN"])
+        var otherLaunch = old
+        otherLaunch["ZENTTY_PANE_TOKEN"] = AgentIPCAuthentication(secret: "another-launch").token(
+            windowID: one.windowIDForTesting,
+            worklaneID: WorklaneID("wl_a"),
+            paneID: PaneID("a1")
+        )
+        var altered = old
+        altered["ZENTTY_PANE_TOKEN"] = String(token.dropLast()) + (token.hasSuffix("0") ? "1" : "0")
+        var missing = old
+        missing.removeValue(forKey: "ZENTTY_PANE_TOKEN")
+
+        for (description, environment) in [("another launch", otherLaunch), ("altered", altered), ("missing", missing)] {
+            let answer = try send(pane: .focus, ["--pane-id", "a1"], environment: environment)
+            XCTAssertEqual(answer.error?.code, "invalid_pane_token", description)
+        }
+        XCTAssertEqual(focus(in: two), ["wl_y", "y1"], "the refused requests changed nothing")
+    }
+
     // MARK: - Fixture
 
     /// Window one: wl_a (a1, a2), wl_b (b1), wl_c (c1). Window two: wl_x (x1), wl_y (y1).
