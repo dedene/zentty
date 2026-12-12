@@ -14,24 +14,29 @@ struct PaneMoveCommand: ParsableCommand {
             restarted. Find worklane IDs with 'zentty list worklanes'.
 
             The view stays where it is: no window is raised, and each window keeps the worklane it \
-            shows unless the move empties it. With --follow the destination worklane is selected \
-            and the moved pane is focused.
+            shows, except that a move which leaves that worklane without panes shows the \
+            destination instead. If the moved pane had the focus, focus passes to a neighbouring \
+            pane. With --follow the destination worklane is selected and the moved pane is \
+            focused, in another window too, which is not raised either.
 
             Refused, with nothing changed: floating, picture-in-picture, and minimized panes (dock \
-            them first with 'zentty pane dock --pane-id <id>'); a window with a drag or worklane \
-            preview in progress (try again); a worklane ID that no window has, or that two or more \
-            other windows share. Moving a pane to the worklane it is already in, or the only pane \
-            of a worklane to 'new', changes nothing. Repeating a move is safe only from inside the \
-            pane it moves, with no pane argument.
+            them first with 'zentty pane dock --pane-id <id>'); a window with a drag, a float \
+            resize or a worklane preview in progress (try again); a worklane ID that no window \
+            has, or that two or more other windows share. Moving a pane to the worklane it is \
+            already in, or the only pane of a worklane to 'new', changes nothing, except that \
+            with --follow the view still goes to that pane. Overlays never count as panes, and a \
+            floating pane counts unless it was opened with 'zentty float new --temporary'. \
+            Repeating a move is safe only from inside the pane it moves, with no pane argument.
 
             Moving a pane to another window closes its pane overlays. Its worklane overlays stay \
             open in the window it leaves, held by another pane there, unless that was the last \
             pane of the worklane. The window it leaves closes when that was its last pane.
 
             The moved pane's shell keeps its old ZENTTY_WORKLANE_ID and ZENTTY_WINDOW_ID, and its \
-            pane token stays bound to the old location. Run inside the pane without a pane \
-            selector, 'zentty pane' commands that act on it still reach it, while listings and \
-            the tmux shim describe the old location. '--pane-id' with the old token is refused.
+            pane token stays bound to the old location (the pane ID does not change). Run inside \
+            the pane without a pane selector, 'zentty pane' commands that act on it still reach \
+            it, while listings and the tmux shim describe the old location. '--pane-id' with the \
+            old token is refused.
             """
     )
 

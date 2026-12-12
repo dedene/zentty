@@ -311,7 +311,7 @@ zentty pane move [<pane-index|pane-id>] --to-worklane <worklane-id|new> [--follo
 
 The pane keeps running: its terminal is moved, not restarted.
 
-Without `--follow` the view does not change. No window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. If the moved pane had the focus on screen, focus passes to a neighbouring pane. With `--follow` the destination worklane is selected and the moved pane is focused; a window other than the one that ran the command is not raised. When a move within a window empties the worklane on screen, that worklane goes away and the destination is selected instead.
+Without `--follow` the view stays where it is: no window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. If the moved pane had the focus on screen, focus passes to a neighbouring pane. Two things change the view: `--follow` selects the destination worklane and focuses the moved pane (in another window it selects and focuses there, and that window is not raised either), and a move that leaves the worklane on screen without panes selects the destination instead. A worklane left without panes goes away, unless it still holds a float opened with `float new --temporary`, which keeps it in the background.
 
 The command fails and changes nothing when:
 
@@ -319,9 +319,9 @@ The command fails and changes nothing when:
 - the pane's window or the destination window has a pane drag, a divider drag, a float or picture-in-picture drag or resize, or a worklane preview in progress. The error names the window; try again once it ends. Nothing was moved, so retrying is safe.
 - no window has the destination worklane, or two or more other windows have a worklane with that ID. A worklane in the pane's own window wins over the same ID elsewhere.
 
-Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing. Overlays do not count as panes, so a pane that owns one is still alone; a floating pane does count. With `--follow` it still selects that worklane and focuses the pane. The CLI gives up on a request after 2 seconds, and the move may have completed by then.
+Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing, except that with `--follow` it still selects that worklane and focuses the pane, as `zentty pane focus` would. Overlays do not count as panes, so a pane that owns one is still alone; a floating pane counts, unless it was opened with `float new --temporary`, so a tile next to such a float is alone too. The CLI gives up on a request after 2 seconds, and the move may have completed by then.
 
-Repeating a move is safe when it runs inside the pane it moves, with no pane argument: the second call finds the pane in its new worklane and does nothing. From anywhere else, list panes again before you retry. A pane index names whichever pane holds that place now, so a retry by index can move a different pane, and a pane ID or token from before the move only works where the pane was (see below).
+Repeating a move is safe when it runs inside the pane it moves, with no pane argument: the second call finds the pane in its new worklane and does nothing. From anywhere else, list panes again before you retry. A pane index names whichever pane holds that place now, so a retry by index can move a different pane. A pane's ID does not change when it moves, but its token stays bound to where it was (see below).
 
 Overlays:
 
@@ -332,7 +332,7 @@ Overlays:
 
 Moving a pane to another window also:
 
-- closes the source window when that was its last pane. Floating panes count as panes; overlays still open in that window close with it.
+- closes the source window when that was its last pane. A floating pane counts, unless it was opened with `float new --temporary`: a window left with only such floats closes, and they close with it. Overlays still open in that window close with it.
 - makes the source window show its first worklane when the pane was the last one in the worklane it displayed.
 
 Known limitation: the moved pane's shell keeps its old `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID`, and its pane token stays bound to the old location. Run inside the pane without a pane selector, `zentty pane` commands such as `pane focus` and `pane close` still reach it. With `--pane-id`, the token from before the move, including the shell's own `ZENTTY_PANE_TOKEN`, is refused: `invalid_pane_token` after a move within a window, and after a move to another window too once `--window-id` names the new window (without it, `pane_not_found`). Find the pane's new location and a token for it with `zentty list panes --include-control-token --json`. `zentty pane list`, `zentty select pane`, `zentty server`, and the tmux shim, run from inside the moved pane, act on the old location.
