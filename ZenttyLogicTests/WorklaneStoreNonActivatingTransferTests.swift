@@ -866,6 +866,32 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         }
     }
 
+    /// Moving the lone tile of a worklane to another window removes that worklane
+    /// when only an ownerless temporary float is left next to it, and the float
+    /// goes with it; a persistent float keeps the worklane. Within a window the
+    /// worklane stays for either kind (the test above). The window shows its
+    /// first worklane when the removed one was on screen, not the neighbour.
+    func test_extracting_a_lone_tile_removes_its_worklane_with_an_ownerless_temporary_float_but_not_a_persistent_one() throws {
+        for (temporary, removed) in [(true, true), (false, false)] {
+            let store = WorklaneStore(
+                worklanes: [makeWorklane("A", panes: ["a1"]), makeWorklane("B", panes: ["b1"]), makeWorklane("C", panes: ["c1"])],
+                activeWorklaneID: WorklaneID("C")
+            )
+            let float = try openFloat(on: "c1", temporary: temporary, in: store)
+
+            let payload = try XCTUnwrap(store.extractPaneForCrossWindowTransfer(
+                paneID: PaneID("c1"),
+                singleColumnWidth: singleColumnWidth
+            ))
+
+            XCTAssertEqual(payload.sourceWorklaneRemoved, removed, "temporary: \(temporary)")
+            XCTAssertEqual(store.worklaneIndex(containingPane: float) == nil, removed, "the float goes with the worklane, temporary: \(temporary)")
+            XCTAssertEqual(store.worklanes.map(\.id), removed ? [WorklaneID("A"), WorklaneID("B")] : [WorklaneID("A"), WorklaneID("B"), WorklaneID("C")], "temporary: \(temporary)")
+            XCTAssertEqual(store.activeWorklaneID, removed ? WorklaneID("A") : WorklaneID("C"), "temporary: \(temporary)")
+            XCTAssertFalse(payload.sourceWindowShouldClose, "A and B still hold tiles, temporary: \(temporary)")
+        }
+    }
+
     // MARK: - Helpers
 
     private func openFloat(on owner: String, temporary: Bool, in store: WorklaneStore) throws -> PaneID {
