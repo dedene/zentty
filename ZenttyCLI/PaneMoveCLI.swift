@@ -24,8 +24,9 @@ struct PaneMoveCommand: ParsableCommand {
             of a worklane to 'new', changes nothing. Repeating a move is safe only from inside the \
             pane it moves, with no pane argument.
 
-            Moving a pane to another window closes its pane overlays and leaves its worklane \
-            overlays behind, and closes the window it leaves when that was its last pane.
+            Moving a pane to another window closes its pane overlays. Its worklane overlays stay \
+            open in the window it leaves, held by another pane there, unless that was the last \
+            pane of the worklane. The window it leaves closes when that was its last pane.
 
             The moved pane's shell keeps its old ZENTTY_WORKLANE_ID and ZENTTY_WINDOW_ID, and its \
             pane token stays bound to the old location. Run inside the pane without a pane \

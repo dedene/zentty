@@ -327,6 +327,8 @@ Overlays:
 
 - Within a window, a pane overlay (`zentty overlay open --placement pane`) moves with its pane. A worklane overlay (the default placement) stays in its worklane, held by another pane there, and closes with the worklane when the pane was the last one in it.
 - Moving a pane to another window closes its pane overlays. Its worklane overlays stay in the source window on the same terms.
+- A worklane overlay that stays is held by a pane that is still in the worklane. `zentty overlay list` shows it for that pane, `zentty overlay close` from that pane closes it, and, like every overlay, it is not saved with the workspace.
+- The "Move to worklane" menu does the same: both go through the same worklane store code.
 
 Moving a pane to another window also:
 
