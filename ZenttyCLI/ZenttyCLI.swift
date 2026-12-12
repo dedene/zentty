@@ -676,6 +676,7 @@ struct PaneCommandGroup: ParsableCommand {
             PanePipCommand.self,
             PaneMinimizeCommand.self,
             PaneRestoreCommand.self,
+            PaneMoveCommand.self,
         ]
     )
 }

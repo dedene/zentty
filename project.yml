@@ -89,6 +89,7 @@ targets:
       - path: Zentty/AppState/Agent/PaneControlProtocol.swift
       - path: Zentty/AppState/Agent/PaneEvent.swift
       - path: Zentty/AppState/Agent/PaneKeyNames.swift
+      - path: Zentty/AppState/Agent/PaneMoveProtocol.swift
       - path: Zentty/AgentHistory/IPC/HistoryIPCCommand.swift
       - path: Zentty/AgentHistory/IPC/HistoryIPCResult.swift
       - path: Zentty/AgentHistory/IPC/HistoryIPCClientErrors.swift
