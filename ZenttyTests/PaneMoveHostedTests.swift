@@ -779,6 +779,25 @@ final class PaneMoveHostedTests: XCTestCase {
         assertNoSeededPaneClosed()
     }
 
+    /// With no pane left to hold it, the overlay goes with the worklane.
+    func test_a_worklane_overlay_closes_with_a_worklane_that_a_move_within_a_window_empties() throws {
+        let one = try makeWorkspace(
+            windowOne: [Spec("wl_a", ["a1"]), Spec("wl_b", ["b1", "b2"]), Spec("wl_c", ["c1"])]
+        )[0]
+        let overlayID = try openOverlay(in: one, on: "a1", placement: .worklane)
+        let overlay = try XCTUnwrap(adapters[overlayID])
+
+        try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        settle("overlay closed", delay: 0.3)
+
+        let after = try XCTUnwrap(workspaceView()[one.key])
+        XCTAssertEqual(after.order, ["wl_b", "wl_c"])
+        XCTAssertEqual(after.worklanes["wl_c"]?.paneIDs, ["c1", "a1"], "the overlay did not follow")
+        XCTAssertNil(overlayPlace(overlayID, in: one))
+        XCTAssertEqual(overlay.closeCount, 1, "the overlay was closed")
+        assertNoSeededPaneClosed()
+    }
+
     /// A pane overlay cannot follow its pane into another window, and a
     /// worklane overlay stays with the worklane that still has panes.
     func test_a_move_to_another_window_leaves_worklane_overlays_in_place_as_it_does_for_the_menu() throws {

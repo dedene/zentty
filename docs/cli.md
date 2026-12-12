@@ -311,30 +311,36 @@ zentty pane move [<pane-index|pane-id>] --to-worklane <worklane-id|new> [--follo
 
 The pane keeps running: its terminal is moved, not restarted.
 
-Without `--follow` the view does not change. No window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. When a move within a window empties the worklane on screen, that worklane goes away and the destination is selected instead.
+Without `--follow` the view does not change. No window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. If the moved pane had the focus on screen, which is the case when it moves itself, focus passes to a neighbouring pane. With `--follow` the destination worklane is selected and the moved pane is focused; a window other than the one that ran the command is not raised. When a move within a window empties the worklane on screen, that worklane goes away and the destination is selected instead.
 
 The command fails and changes nothing when:
 
-- the pane is floating, picture-in-picture, or minimized. Dock it first with `zentty pane dock`.
-- a pane drag, a divider drag, or a worklane preview is in progress. Try again once it ends.
-- no window has the destination worklane, or two other windows both have a worklane with that ID. A worklane in the pane's own window wins over the same ID elsewhere.
+- the pane is floating, picture-in-picture, or minimized. Dock it first with `zentty pane dock --pane-id <pane-id>`.
+- the pane's window or the destination window has a pane drag, a divider drag, a float drag or resize, or a worklane preview in progress. The error names the window; try again once it ends. Nothing was moved, so retrying is safe.
+- no window has the destination worklane, or two or more other windows have a worklane with that ID. A worklane in the pane's own window wins over the same ID elsewhere.
 
-Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing, so repeating a move is safe. With `--follow` it still selects that worklane and focuses the pane. The CLI gives up on a request after 2 seconds, and the move may have completed by then.
+Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing. Overlays do not count as panes, so a pane that owns one is still alone; a floating pane does count. With `--follow` it still selects that worklane and focuses the pane. The CLI gives up on a request after 2 seconds, and the move may have completed by then.
 
-Moving a pane to another window:
+Repeating a move is safe when it runs inside the pane it moves, with no pane argument: the second call finds the pane in its new worklane and does nothing. From anywhere else, list panes again before you retry. A pane index names whichever pane holds that place now, so a retry by index can move a different pane, and a pane ID or token from before the move only works where the pane was (see below).
 
-- closes the pane's overlays;
-- closes the source window when that was its last pane;
+Overlays:
+
+- Within a window, a pane overlay (`zentty overlay open --placement pane`) moves with its pane. A worklane overlay (the default placement) stays in its worklane, held by another pane there, and closes with the worklane when the pane was the last one in it.
+- Moving a pane to another window closes its pane overlays. Its worklane overlays stay in the source window on the same terms.
+
+Moving a pane to another window also:
+
+- closes the source window when that was its last pane. Floating panes count as panes; overlays still open in that window close with it.
 - makes the source window show its first worklane when the pane was the last one in the worklane it displayed.
 
-Known limitation: the moved pane's shell keeps its old `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID`. `zentty pane` commands that name the pane, such as `pane focus` and `pane close`, still reach it. `zentty pane list`, `zentty select pane`, `zentty server`, and the tmux shim, run from inside it, act on the old location.
+Known limitation: the moved pane's shell keeps its old `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID`, and its pane token stays bound to the old location. Run inside the pane without a pane selector, `zentty pane` commands such as `pane focus` and `pane close` still reach it. With `--pane-id`, the token from before the move, including the shell's own `ZENTTY_PANE_TOKEN`, is refused: `invalid_pane_token` after a move within a window, and after a move to another window too once `--window-id` names the new window (without it, `pane_not_found`). Find the pane's new location and a token for it with `zentty list panes --include-control-token --json`. `zentty pane list`, `zentty select pane`, `zentty server`, and the tmux shim, run from inside the moved pane, act on the old location.
 
 Examples:
 
 ```bash
 zentty pane move --to-worklane wl_123
 zentty pane move 2 --to-worklane wl_123 --follow
-zentty pane move --pane-id pn_123 --to-worklane new
+zentty pane move --pane-id pn_123 --pane-token "$TOKEN" --to-worklane new
 ```
 
 ### Send Text
@@ -353,7 +359,7 @@ Text with more than one line is always delivered as a paste, so a shell does not
 - `--paste`: deliver the text as a paste. The program receives a bracketed paste when it asked for one.
 - `--force`: send even when the agent in the target pane is mid-turn or showing a prompt.
 
-The destination must be named, with a positional pane index or ID, or with `--pane-id`, `--pane-index`, or `--worklane-id`. To send to your own pane, pass its ID.
+The destination must be named, with a positional pane index or ID, or with `--pane-id`, `--pane-index`, or `--worklane-id`. To send to your own pane, pass its ID. If you moved that pane since its shell started, list panes again first: its old token no longer matches (see [Move](#move)).
 
 If an agent in the target pane is mid-turn, or is showing an approval, decision, or sign-in prompt, the command fails and sends nothing unless you pass `--force`. Typed characters can act as menu hotkeys in those prompts, and Enter picks the highlighted option. An agent asking a question or waiting for plain input, an idle agent, and a stopped agent are fine to send to. A pane whose terminal has not started yet, for example right after a restore, fails with `pane_unavailable` instead of losing the text.
 
