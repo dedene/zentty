@@ -967,6 +967,143 @@ final class PaneMoveHostedTests: XCTestCase {
         assertNoSeededPaneClosed()
     }
 
+    // MARK: - An overlay left behind by a move
+    //
+    // A worklane overlay does not leave with its pane. These tests say what
+    // state it is in afterwards, once for the command and once for the menu:
+    // held by a pane that is still there, listed for it, closable, and kept
+    // out of the saved workspace, which restores without it.
+
+    func test_a_worklane_overlay_left_behind_by_a_move_within_a_window_is_safe() throws {
+        try checkWorklaneOverlayLeftBehind(by: .command, to: .sameWindow(worklane: "wl_c"))
+    }
+
+    func test_a_worklane_overlay_left_behind_by_the_menu_within_a_window_is_the_same() throws {
+        try checkWorklaneOverlayLeftBehind(by: .menu, to: .sameWindow(worklane: "wl_c"))
+    }
+
+    func test_a_worklane_overlay_left_behind_by_a_move_to_another_window_is_safe() throws {
+        try checkWorklaneOverlayLeftBehind(by: .command, to: .otherWindow(worklane: "wl_y"))
+    }
+
+    func test_a_worklane_overlay_left_behind_by_the_menu_in_another_window_is_the_same() throws {
+        try checkWorklaneOverlayLeftBehind(by: .menu, to: .otherWindow(worklane: "wl_y"))
+    }
+
+    private enum Mover {
+        case command
+        case menu
+    }
+
+    private enum Destination {
+        case sameWindow(worklane: String)
+        case otherWindow(worklane: String)
+
+        var worklane: String {
+            switch self {
+            case .sameWindow(let worklane), .otherWindow(let worklane): worklane
+            }
+        }
+    }
+
+    /// `a1` owns a worklane overlay and leaves `wl_a`, which keeps `a2`.
+    private func checkWorklaneOverlayLeftBehind(
+        by mover: Mover,
+        to destination: Destination,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let target: MainWindowController
+        switch destination {
+        case .sameWindow: target = one
+        case .otherWindow: target = two
+        }
+        let overlayID = try openOverlay(in: one, on: "a1", placement: .worklane)
+        let overlay = try XCTUnwrap(adapters[overlayID], file: file, line: line)
+
+        switch (mover, destination) {
+        case (.command, _):
+            try send(["--to-worklane", destination.worklane], from: "a1", in: one, worklane: "wl_a")
+        case (.menu, .sameWindow):
+            one.transferPaneToWorklaneInThisWindow(paneID: PaneID("a1"), targetWorklaneID: WorklaneID(destination.worklane))
+        case (.menu, .otherWindow):
+            moveAsTheMenuDoes(pane: "a1", from: one, to: two, worklane: destination.worklane, file: file, line: line)
+        }
+        settle("window rendered", delay: 0.3)
+
+        // It is held by a pane that is still there, and nothing else has it.
+        let place = overlayPlace(overlayID, in: one)
+        XCTAssertEqual(place?.worklane, "wl_a", "the overlay stays in the worklane", file: file, line: line)
+        XCTAssertEqual(place?.owner, "a2", "held by the pane that is still there", file: file, line: line)
+        if case .otherWindow = destination {
+            XCTAssertNil(overlayPlace(overlayID, in: two), "the destination window does not have it", file: file, line: line)
+        }
+        XCTAssertEqual(overlay.closeCount, 0, "its terminal keeps running", file: file, line: line)
+
+        // `zentty overlay list` shows it for the pane that holds it, and not for the one that left.
+        let listed = try listedOverlays(of: "a2", in: one)
+        XCTAssertEqual(listed.map(\.id), [overlayID.rawValue], file: file, line: line)
+        XCTAssertEqual(listed.first?.paneID, "a2", file: file, line: line)
+        XCTAssertEqual(listed.first?.worklaneID, "wl_a", file: file, line: line)
+        XCTAssertEqual(listed.first?.placement, "worklane", file: file, line: line)
+        XCTAssertEqual(try listedOverlays(of: "a1", in: target).map(\.id), [], file: file, line: line)
+
+        // The saved workspace leaves it out and restores: a1 where it went, a2 alone in wl_a.
+        let restored = try restoredWorkspace(of: [one, two])
+        XCTAssertEqual(restored[one.key]?["wl_a"], ["a2"], file: file, line: line)
+        XCTAssertEqual(restored[target.key]?[destination.worklane]?.contains("a1"), true, file: file, line: line)
+        for (window, worklanes) in restored {
+            for (worklane, paneIDs) in worklanes {
+                XCTAssertFalse(paneIDs.contains(overlayID.rawValue), "\(worklane) of \(window.prefix(7)) restores without it", file: file, line: line)
+            }
+        }
+
+        // It closes, and only it.
+        try one.closeOverlay(on: PaneID("a2"))
+        settle("overlay closed", delay: 0.3)
+        XCTAssertNil(overlayPlace(overlayID, in: one), file: file, line: line)
+        XCTAssertEqual(overlay.closeCount, 1, "closing it closes its terminal", file: file, line: line)
+        XCTAssertEqual(workspaceView()[one.key]?.worklanes["wl_a"]?.paneIDs, ["a2"], file: file, line: line)
+        XCTAssertEqual(try listedOverlays(of: "a2", in: one).map(\.id), [], file: file, line: line)
+        assertNoSeededPaneClosed(file: file, line: line)
+    }
+
+    private struct ListedOverlay: Decodable {
+        let id: String
+        let paneID: String
+        let worklaneID: String
+        let placement: String
+    }
+
+    /// What `zentty overlay list` answers for `pane`.
+    private func listedOverlays(of pane: String, in window: MainWindowController) throws -> [ListedOverlay] {
+        try JSONDecoder().decode([ListedOverlay].self, from: Data(window.overlayListJSON(on: PaneID(pane)).utf8))
+    }
+
+    /// The workspace as the app saves it, written out, read back and imported
+    /// like a relaunch: pane IDs by worklane by window.
+    private func restoredWorkspace(of windows: [MainWindowController]) throws -> [String: [String: [String]]] {
+        let recipe = WorkspaceRecipe(windows: windows.map(\.workspaceRecipeWindow))
+        let decoded = WorkspaceRecipeMigration.migrate(
+            try JSONDecoder().decode(WorkspaceRecipe.self, from: try JSONEncoder().encode(recipe))
+        )
+        var restored: [String: [String: [String]]] = [:]
+        for window in decoded.windows {
+            let state = WorkspaceRecipeImporter.makeWorklanes(
+                from: window,
+                windowID: WindowID(window.id),
+                layoutContext: .fallback,
+                processEnvironment: ["HOME": "/tmp"]
+            )
+            restored[window.id] = Dictionary(
+                uniqueKeysWithValues: state.worklanes.map { ($0.id.rawValue, $0.allPanes.map(\.id.rawValue)) }
+            )
+        }
+        return restored
+    }
+
     /// The calls "Move to worklane" makes for another window (`AppDelegate.movePaneToWorklane`).
     private func moveAsTheMenuDoes(
         pane: String,
