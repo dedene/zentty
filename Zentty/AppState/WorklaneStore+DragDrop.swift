@@ -168,12 +168,16 @@ extension WorklaneStore {
     func transferPaneToWorklane(
         paneID: PaneID,
         targetWorklaneID: WorklaneID,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
         transferPaneToWorklane(
             paneID: paneID,
             targetWorklaneID: targetWorklaneID,
             atPaneIndex: nil,
+            sourceWorklaneID: sourceWorklaneID,
+            activatesTarget: activatesTarget,
             singleColumnWidth: singleColumnWidth
         )
     }
@@ -182,6 +186,8 @@ extension WorklaneStore {
         paneID: PaneID,
         targetWorklaneID: WorklaneID,
         atPaneIndex flatPaneIndex: Int?,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
         guard let sourceIndex = worklanes.firstIndex(where: { $0.id == activeWorklaneID }),
@@ -288,11 +294,15 @@ extension WorklaneStore {
 
     func transferPaneToNewWorklane(
         paneID: PaneID,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
         transferPaneToNewWorklane(
             paneID: paneID,
             atIndex: insertionIndexForNewWorklane(anchorWorklaneID: activeWorklaneID),
+            sourceWorklaneID: sourceWorklaneID,
+            activatesTarget: activatesTarget,
             singleColumnWidth: singleColumnWidth
         )
     }
@@ -300,6 +310,8 @@ extension WorklaneStore {
     func transferPaneToNewWorklane(
         paneID: PaneID,
         atIndex insertionIndex: Int,
+        sourceWorklaneID: WorklaneID? = nil,
+        activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
         // Floats don't move to other worklanes in v1; only tiles do.
