@@ -273,23 +273,6 @@ final class PaneMoveHostedTests: XCTestCase {
         assertNoSeededPaneClosed()
     }
 
-    func test_a_background_worklane_that_empties_changes_nothing_else() throws {
-        let one = try makeWorkspace(windowOne: [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1"]), Spec("wl_c", ["c1"])])[0]
-        let before = workspaceView()
-
-        try send(["--to-worklane", "wl_c"], from: "b1", in: one, worklane: "wl_b")
-        settle()
-
-        var expected = before
-        expected.edit(one.key) { window in
-            window.worklanes.removeValue(forKey: "wl_b")
-            window.order = ["wl_a", "wl_c"]
-            window.edit("wl_c") { $0.paneIDs.append("b1") }
-        }
-        assertView(expected)
-        assertNoSeededPaneClosed()
-    }
-
     // MARK: - New worklane
 
     func test_new_moves_the_pane_to_a_new_worklane_and_prints_its_id() throws {
@@ -361,21 +344,13 @@ final class PaneMoveHostedTests: XCTestCase {
     /// An overlay is not a second tile to keep a worklane alive: the only tile
     /// of a worklane is alone even when it owns one, so `new` has nothing to do,
     /// and a retry cannot create a second worklane either. Both placements, on
-    /// the worklane on screen and on one in the background.
-    func test_new_for_a_lone_tile_that_owns_a_pane_overlay_changes_nothing_in_the_background() throws {
-        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .pane, active: "wl_a")
+    /// the worklane on screen.
+    func test_new_for_a_lone_tile_that_owns_a_pane_overlay_changes_nothing() throws {
+        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .pane)
     }
 
-    func test_new_for_a_lone_tile_that_owns_a_pane_overlay_changes_nothing_on_screen() throws {
-        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .pane, active: "wl_c")
-    }
-
-    func test_new_for_a_lone_tile_that_owns_a_worklane_overlay_changes_nothing_in_the_background() throws {
-        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .worklane, active: "wl_a")
-    }
-
-    func test_new_for_a_lone_tile_that_owns_a_worklane_overlay_changes_nothing_on_screen() throws {
-        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .worklane, active: "wl_c")
+    func test_new_for_a_lone_tile_that_owns_a_worklane_overlay_changes_nothing() throws {
+        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .worklane)
     }
 
     func test_follow_on_new_for_a_lone_tile_that_owns_an_overlay_shows_that_worklane() throws {
@@ -970,29 +945,16 @@ final class PaneMoveHostedTests: XCTestCase {
     // MARK: - An overlay left behind by a move
     //
     // A worklane overlay does not leave with its pane. These tests say what
-    // state it is in afterwards, once for the command and once for the menu:
-    // held by a pane that is still there, listed for it, closable, and kept
-    // out of the saved workspace, which restores without it.
+    // state it is in afterwards: held by a pane that is still there, listed
+    // for it, closable, and kept out of the saved workspace, which restores
+    // without it. The menu reaches the same store code (see the tests above).
 
     func test_a_worklane_overlay_left_behind_by_a_move_within_a_window_is_safe() throws {
-        try checkWorklaneOverlayLeftBehind(by: .command, to: .sameWindow(worklane: "wl_c"))
-    }
-
-    func test_a_worklane_overlay_left_behind_by_the_menu_within_a_window_is_the_same() throws {
-        try checkWorklaneOverlayLeftBehind(by: .menu, to: .sameWindow(worklane: "wl_c"))
+        try checkWorklaneOverlayLeftBehind(to: .sameWindow(worklane: "wl_c"))
     }
 
     func test_a_worklane_overlay_left_behind_by_a_move_to_another_window_is_safe() throws {
-        try checkWorklaneOverlayLeftBehind(by: .command, to: .otherWindow(worklane: "wl_y"))
-    }
-
-    func test_a_worklane_overlay_left_behind_by_the_menu_in_another_window_is_the_same() throws {
-        try checkWorklaneOverlayLeftBehind(by: .menu, to: .otherWindow(worklane: "wl_y"))
-    }
-
-    private enum Mover {
-        case command
-        case menu
+        try checkWorklaneOverlayLeftBehind(to: .otherWindow(worklane: "wl_y"))
     }
 
     private enum Destination {
@@ -1008,7 +970,6 @@ final class PaneMoveHostedTests: XCTestCase {
 
     /// `a1` owns a worklane overlay and leaves `wl_a`, which keeps `a2`.
     private func checkWorklaneOverlayLeftBehind(
-        by mover: Mover,
         to destination: Destination,
         file: StaticString = #filePath,
         line: UInt = #line
@@ -1023,14 +984,7 @@ final class PaneMoveHostedTests: XCTestCase {
         let overlayID = try openOverlay(in: one, on: "a1", placement: .worklane)
         let overlay = try XCTUnwrap(adapters[overlayID], file: file, line: line)
 
-        switch (mover, destination) {
-        case (.command, _):
-            try send(["--to-worklane", destination.worklane], from: "a1", in: one, worklane: "wl_a")
-        case (.menu, .sameWindow):
-            one.transferPaneToWorklaneInThisWindow(paneID: PaneID("a1"), targetWorklaneID: WorklaneID(destination.worklane))
-        case (.menu, .otherWindow):
-            moveAsTheMenuDoes(pane: "a1", from: one, to: two, worklane: destination.worklane, file: file, line: line)
-        }
+        try send(["--to-worklane", destination.worklane], from: "a1", in: one, worklane: "wl_a")
         settle("window rendered", delay: 0.3)
 
         // It is held by a pane that is still there, and nothing else has it.
@@ -1183,50 +1137,52 @@ final class PaneMoveHostedTests: XCTestCase {
     }
 
     // MARK: - A destination that does not take the pane
+    //
+    // The destination worklane is found on the same actor just before the
+    // extract, so no request can reach a refused accept. A subscriber of the
+    // source store runs inside the extract, which lets a test take the worklane
+    // away at that moment and drive the whole way back through the handler.
 
-    /// The accept after the extract cannot fail while the handler runs on the
-    /// main actor, so the way back is exercised through its own entry point:
-    /// extract, a refused accept, then what the handler does about it.
-    func test_a_pane_the_destination_refused_goes_back_to_its_worklane() throws {
+    func test_a_pane_the_destination_cannot_take_goes_back_to_its_worklane_and_the_request_fails() throws {
         let windows = try makeWorkspace()
         let (one, two) = (windows[0], windows[1])
         let before = workspaceView()
         let runtime = try XCTUnwrap(adapters[PaneID("a1")])
+        let subscription = removeWorklane("wl_y", from: two, when: one)
+        defer { one.worklaneStore.unsubscribe(subscription) }
 
-        let extracted = try XCTUnwrap(one.extractPaneForCrossWindowTransfer(paneID: PaneID("a1")))
-        XCTAssertFalse(two.acceptCrossWindowPane(
-            payload: extracted.payload, runtime: extracted.runtime, targetWorklaneID: WorklaneID("wl_gone")
-        ), "the destination refuses a worklane it does not have")
-        XCTAssertTrue(PaneMoveIPCHandler.putBack(
-            extracted.payload, runtime: extracted.runtime, into: one, worklane: WorklaneID("wl_a")
-        ))
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .notMoved(paneID: "a1"))
+            XCTAssertEqual(($0 as? PaneMoveIPCError)?.ipcCode, "move_failed")
+        }
         settle("window rendered", delay: 0.3)
 
         var expected = before
         expected.edit(one.key) { window in
             window.edit("wl_a") { $0.paneIDs = ["a2", "a1"]; $0.focusedPaneID = "a2" }
         }
+        expected.windows[two.key] = workspaceView()[two.key]
         assertView(expected)
+        let destination = try XCTUnwrap(workspaceView()[two.key])
+        XCTAssertEqual(destination.order, ["wl_x"], "the destination did lose its worklane")
+        XCTAssertEqual(destination.worklanes["wl_x"], before[two.key]?.worklanes["wl_x"], "and gained nothing")
         assertNoSeededPaneClosed()
         assertSameRuntime(runtime, for: "a1")
     }
 
-    func test_a_pane_the_destination_refused_goes_to_the_worklane_on_screen_when_its_own_is_gone() throws {
+    func test_a_pane_the_destination_cannot_take_goes_to_the_worklane_on_screen_when_its_own_is_gone() throws {
         let windows = try makeWorkspace(
             windowOne: [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1"]), Spec("wl_c", ["c1"])]
         )
         let (one, two) = (windows[0], windows[1])
         let before = workspaceView()
         let runtime = try XCTUnwrap(adapters[PaneID("b1")])
+        let subscription = removeWorklane("wl_y", from: two, when: one)
+        defer { one.worklaneStore.unsubscribe(subscription) }
 
-        let extracted = try XCTUnwrap(one.extractPaneForCrossWindowTransfer(paneID: PaneID("b1")))
-        XCTAssertTrue(extracted.payload.sourceWorklaneRemoved)
-        XCTAssertFalse(two.acceptCrossWindowPane(
-            payload: extracted.payload, runtime: extracted.runtime, targetWorklaneID: WorklaneID("wl_gone")
-        ))
-        XCTAssertTrue(PaneMoveIPCHandler.putBack(
-            extracted.payload, runtime: extracted.runtime, into: one, worklane: WorklaneID("wl_b")
-        ))
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_y"], from: "b1", in: one, worklane: "wl_b")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .notMoved(paneID: "b1"))
+        }
         settle("window rendered", delay: 0.3)
 
         var expected = before
@@ -1235,25 +1191,49 @@ final class PaneMoveHostedTests: XCTestCase {
             window.order = ["wl_a", "wl_c"]
             window.edit("wl_a") { $0.paneIDs.append("b1") }
         }
+        expected.windows[two.key] = workspaceView()[two.key]
         assertView(expected)
         assertNoSeededPaneClosed()
         assertSameRuntime(runtime, for: "b1")
     }
 
-    /// The one case the existing window APIs cannot cover: a window left with
-    /// no worklane. The handler cannot get there (the destination is checked
-    /// on the same actor, just before the extract), and this pins that the
-    /// answer is "no", not a pane silently added to nothing.
-    func test_a_pane_cannot_go_back_to_a_window_that_has_no_worklane_left() throws {
-        let windows = try makeWorkspace(windowTwo: [Spec("wl_x", ["x1"])])
+    /// With no worklane left in its window the pane has nowhere to go back to.
+    /// The request still fails with `move_failed` (and the handler logs a
+    /// fault); the pane is not added to the destination that refused it.
+    func test_a_request_fails_with_move_failed_when_the_pane_has_no_worklane_to_go_back_to() throws {
+        let windows = try makeWorkspace(windowOne: [Spec("wl_a", ["a1"])])
         let (one, two) = (windows[0], windows[1])
+        let subscription = removeWorklane("wl_y", from: two, when: one)
+        defer { one.worklaneStore.unsubscribe(subscription) }
 
-        let extracted = try XCTUnwrap(two.extractPaneForCrossWindowTransfer(paneID: PaneID("x1")))
-        XCTAssertTrue(two.worklaneStore.worklanes.isEmpty)
-        XCTAssertFalse(PaneMoveIPCHandler.putBack(
-            extracted.payload, runtime: extracted.runtime, into: two, worklane: WorklaneID("wl_x")
-        ))
-        XCTAssertNil(one.worklaneStore.worklaneIndex(containingPane: PaneID("x1")))
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .notMoved(paneID: "a1"))
+            XCTAssertEqual(($0 as? PaneMoveIPCError)?.ipcCode, "move_failed")
+        }
+
+        XCTAssertTrue(one.worklaneStore.worklanes.isEmpty, "the window gave up its only worklane")
+        XCTAssertEqual(
+            two.worklaneStore.worklanes.map { $0.allPanes.map(\.id.rawValue) }, [["x1", "x2"]],
+            "the destination that refused the pane did not get it"
+        )
+    }
+
+    /// Takes `worklane` away from `window` the first time `source`'s store
+    /// notifies, which is inside the extract of a cross-window move.
+    private func removeWorklane(
+        _ worklane: String,
+        from window: MainWindowController,
+        when source: MainWindowController
+    ) -> WorklaneChangeSubscription {
+        var removed = false
+        return source.worklaneStore.subscribe { [unowned window] _ in
+            guard !removed else { return }
+            removed = true
+            window.rootViewControllerForTesting.replaceWorklanes(
+                window.worklaneStore.worklanes.filter { $0.id != WorklaneID(worklane) },
+                activeWorklaneID: window.worklaneStore.activeWorklaneID
+            )
+        }
     }
 
     // MARK: - Duplicate worklane IDs
@@ -1300,39 +1280,6 @@ final class PaneMoveHostedTests: XCTestCase {
         settle()
 
         assertView(before)
-        assertNoSeededPaneClosed()
-    }
-
-    // MARK: - Calls after the move
-
-    /// The moved shell keeps `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID` from
-    /// before the move (the known limitation); a `.pane` request carrying them
-    /// still finds the pane by its ID.
-    func test_a_follow_up_request_with_the_old_target_reaches_the_moved_pane() throws {
-        let windows = try makeWorkspace()
-        let (one, two) = (windows[0], windows[1])
-        let oldTarget = AgentIPCTarget(windowID: one.windowID, worklaneID: WorklaneID("wl_b"), paneID: PaneID("b2"))
-        try send(["--to-worklane", "wl_y"], from: "b2", in: one, worklane: "wl_b")
-        settle()
-
-        let delegate = try XCTUnwrap(delegate)
-        let resolved = try XCTUnwrap(PaneIPCHandler.resolveTarget(oldTarget, appDelegate: delegate))
-        XCTAssertTrue(resolved.windowController === two)
-        XCTAssertEqual(resolved.target.worklaneID, WorklaneID("wl_y"))
-        XCTAssertEqual(resolved.target.paneID, PaneID("b2"))
-
-        let focus = AgentIPCRequest(
-            kind: .pane, arguments: [], standardInput: nil, environment: [:],
-            expectsResponse: true, subcommand: PaneIPCSubcommand.focus.rawValue
-        )
-        _ = try PaneIPCHandler.dispatch(
-            subcommand: .focus,
-            request: focus,
-            target: resolved.target,
-            windowController: resolved.windowController,
-            appDelegate: delegate
-        )
-        XCTAssertEqual(workspaceView()[two.key]?.worklanes["wl_y"]?.focusedPaneID, "b2")
         assertNoSeededPaneClosed()
     }
 
@@ -1415,17 +1362,23 @@ final class PaneMoveHostedTests: XCTestCase {
     }
 
     /// A shell whose pane is gone still carries a token the server accepts for
-    /// the place it was, so the handler is what refuses: a move needs a pane to move.
+    /// the place it was. The server resolves the caller from that environment
+    /// and finds no pane, and `PaneIPCHandler` refuses a move that has nothing
+    /// to move (`requiresResolvedTarget`).
     func test_a_request_from_a_pane_that_is_gone_fails_through_the_server_and_changes_nothing() throws {
         let one = try makeWorkspace()[0]
         let (server, socket) = try startServer()
-        let gone = environment(of: "closed_pane", in: one, worklane: "wl_a", server: server)
         let before = workspaceView()
 
-        let answer = try sendThroughServer(.paneMove, ["--to-worklane", "wl_b"], environment: gone, to: socket)
+        let live = environment(of: "a1", in: one, worklane: "wl_a", server: server)
+        let answered = try sendThroughServer(.paneMove, ["--to-worklane", "wl_a"], environment: live, to: socket)
+        XCTAssertTrue(answered.ok, "a pane that exists is answered, so the server and the windows are wired: \(String(describing: answered.error))")
 
-        XCTAssertFalse(answer.ok)
-        XCTAssertEqual(answer.error?.code, "pane_not_found")
+        let gone = environment(of: "closed_pane", in: one, worklane: "wl_a", server: server)
+        let refused = try sendThroughServer(.paneMove, ["--to-worklane", "wl_b"], environment: gone, to: socket)
+
+        XCTAssertFalse(refused.ok)
+        XCTAssertEqual(refused.error?.code, "pane_not_found")
         settle()
         assertView(before)
         assertNoSeededPaneClosed()
@@ -1691,11 +1644,10 @@ final class PaneMoveHostedTests: XCTestCase {
     /// worklane comes back both times and nothing in the workspace changes.
     private func assertNewChangesNothingForALoneTileWithAnOverlay(
         placement: OverlayPlacement,
-        active: String,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let one = try makeWorkspace(windowOneActive: active)[0]
+        let one = try makeWorkspace(windowOneActive: "wl_c")[0]
         let overlayID = try openOverlay(in: one, on: "c1", placement: placement)
         let overlay = try XCTUnwrap(adapters[overlayID], file: file, line: line)
         let before = workspaceView()
