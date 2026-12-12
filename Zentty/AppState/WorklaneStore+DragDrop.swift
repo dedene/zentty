@@ -190,10 +190,11 @@ extension WorklaneStore {
         activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
-        guard let sourceIndex = worklanes.firstIndex(where: { $0.id == activeWorklaneID }),
+        let sourceID = sourceWorklaneID ?? activeWorklaneID
+        guard let sourceIndex = worklanes.firstIndex(where: { $0.id == sourceID }),
               let targetIndex = worklanes.firstIndex(where: { $0.id == targetWorklaneID }),
               sourceIndex != targetIndex else {
-            if targetWorklaneID == activeWorklaneID {
+            if targetWorklaneID == activeWorklaneID, sourceID == activeWorklaneID {
                 transferPaneWithinActiveWorklane(
                     paneID: paneID,
                     atPaneIndex: flatPaneIndex,
@@ -268,7 +269,6 @@ extension WorklaneStore {
 
         worklanes[targetIndex] = targetWorklane
 
-        let sourceWorklaneID = sourceWorklane.id
         // Floats keep a worklane alive after its last tile leaves.
         let sourceIsEmpty = !sourceWorklane.hasLivePanes
         if !sourceIsEmpty {
@@ -276,17 +276,25 @@ extension WorklaneStore {
         }
 
         if sourceIsEmpty, worklanes.count > 1 {
-            worklanes.remove(at: worklanes.firstIndex(where: { $0.id == sourceWorklaneID })!)
+            worklanes.remove(at: worklanes.firstIndex(where: { $0.id == sourceID })!)
         }
 
-        activeWorklaneID = targetWorklaneID
+        // A worklane that was on screen and just emptied hands the view to
+        // the target even when the caller did not ask to follow the pane.
+        if activatesTarget || (sourceIsEmpty && sourceID == activeWorklaneID) {
+            activeWorklaneID = targetWorklaneID
+        }
         refreshLastFocusedLocalWorkingDirectory()
 
         if sourceIsEmpty {
             notify(.worklaneListChanged)
         } else {
-            notify(.paneStructure(sourceWorklaneID))
-            notify(.activeWorklaneChanged)
+            notify(.paneStructure(sourceID))
+            if activatesTarget {
+                notify(.activeWorklaneChanged)
+            } else {
+                notify(.paneStructure(targetWorklaneID))
+            }
         }
     }
 
@@ -300,7 +308,7 @@ extension WorklaneStore {
     ) {
         transferPaneToNewWorklane(
             paneID: paneID,
-            atIndex: insertionIndexForNewWorklane(anchorWorklaneID: activeWorklaneID),
+            atIndex: insertionIndexForNewWorklane(anchorWorklaneID: sourceWorklaneID ?? activeWorklaneID),
             sourceWorklaneID: sourceWorklaneID,
             activatesTarget: activatesTarget,
             singleColumnWidth: singleColumnWidth
@@ -314,8 +322,9 @@ extension WorklaneStore {
         activatesTarget: Bool = true,
         singleColumnWidth: CGFloat
     ) {
+        let sourceID = sourceWorklaneID ?? activeWorklaneID
         // Floats don't move to other worklanes in v1; only tiles do.
-        guard let source = activeWorklane,
+        guard let source = worklanes.first(where: { $0.id == sourceID }),
               source.paneStripState.panes.contains(where: { $0.id == paneID }) else { return }
 
         // Moving a worklane's only pane to a new-worklane slot is just moving
@@ -344,17 +353,19 @@ extension WorklaneStore {
 
         // transferPaneToWorklane handles notifications. It fires .worklaneListChanged
         // when the source empties (covering both the removal and the addition). When
-        // the source still has panes, it fires .paneStructure + .activeWorklaneChanged,
-        // so we need to also emit .worklaneListChanged for the new worklane addition.
-        let sourceWorklaneID = activeWorklaneID
+        // the source still has panes, it fires .paneStructure (and .activeWorklaneChanged
+        // when activating the target), so we need to also emit .worklaneListChanged for
+        // the new worklane addition.
         transferPaneToWorklane(
             paneID: paneID,
             targetWorklaneID: newWorklaneID,
+            sourceWorklaneID: sourceID,
+            activatesTarget: activatesTarget,
             singleColumnWidth: singleColumnWidth
         )
 
         // If source wasn't removed, transferPaneToWorklane didn't fire .worklaneListChanged
-        if worklanes.contains(where: { $0.id == sourceWorklaneID }) {
+        if worklanes.contains(where: { $0.id == sourceID }) {
             notify(.worklaneListChanged)
         }
     }
