@@ -44,7 +44,7 @@ enum PaneMoveIPCError: LocalizedError, Equatable {
         case .unexpectedArgument(let argument):
             "Unexpected argument: \(argument)."
         case .notAStripPane(let paneID, let state):
-            "Pane \(paneID) is \(state); dock it first with 'zentty pane dock \(paneID)'."
+            "Pane \(paneID) is \(state); dock it first with 'zentty pane dock --pane-id \(paneID)'."
         case .busy(let windowID):
             "Window \(windowID) is busy: a pane drag, divider drag, float gesture or worklane preview is in progress. "
                 + "Nothing was moved; try again once it ends, retrying is safe."

@@ -53,8 +53,7 @@ enum PaneMoveIPCHandler {
 
         // 4. The destination resolves.
         let destination = try resolveDestination(
-            options.destination,
-            pane: paneID,
+            options,
             in: windowController,
             appDelegate: appDelegate
         )
@@ -136,15 +135,15 @@ enum PaneMoveIPCHandler {
     /// one other window must have it. Worklane IDs are only unique within a
     /// window, so two other windows with the same ID is ambiguous.
     private static func resolveDestination(
-        _ destination: String,
-        pane paneID: PaneID,
+        _ options: PaneMoveIPCOptions,
         in windowController: MainWindowController,
         appDelegate: AppDelegate
     ) throws -> Destination {
-        if destination == PaneMoveIPC.newWorklane {
+        if options.isNewWorklane {
             return .newWorklane
         }
 
+        let destination = options.destination
         let worklaneID = WorklaneID(destination)
         if windowController.containsWorklane(worklaneID) {
             return .worklane(worklaneID, in: windowController)

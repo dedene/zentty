@@ -1247,6 +1247,8 @@ final class AgentIPCServer: @unchecked Sendable {
         )
     }
 
+    /// Internal so the protocol tests can pin which `error.code` each typed
+    /// error travels as.
     static func errorCode(for error: Error) -> String {
         switch error {
         case AgentIPCError.invalidMessage:
