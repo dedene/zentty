@@ -9,6 +9,7 @@ import Foundation
 /// - Codex: `$CODEX_HOME` unless it points into Zentty's launch cache, else `~/.codex`.
 /// - Grok: `$GROK_HOME`, else `~/.grok`.
 /// - opencode: `$XDG_DATA_HOME/opencode` (absolute only), else `~/.local/share/opencode`.
+/// - Antigravity (`agy`): `~/.gemini/antigravity-cli`.
 ///
 /// Missing roots are omitted from the `*Roots()` results but still listed by `candidatePaths(for:)`,
 /// which feeds the "checked paths" of the not-found UI.
@@ -31,7 +32,7 @@ struct AgentHistoryRootLocator {
     }
 
     func allRoots() -> [AgentHistorySourceRoot] {
-        claudeRoots() + codexRoots() + grokRoots() + openCodeRoots()
+        claudeRoots() + codexRoots() + grokRoots() + openCodeRoots() + agyRoots()
     }
 
     func roots(for agent: AgentHistoryAgent) -> [AgentHistorySourceRoot] {
@@ -44,6 +45,8 @@ struct AgentHistoryRootLocator {
             return grokRoots()
         case .opencode:
             return openCodeRoots()
+        case .agy:
+            return agyRoots()
         }
     }
 
@@ -83,6 +86,10 @@ struct AgentHistoryRootLocator {
         singleRoot(agent: .opencode, path: openCodePath(), defaultPath: defaultOpenCodePath)
     }
 
+    func agyRoots() -> [AgentHistorySourceRoot] {
+        singleRoot(agent: .agy, path: agyPath(), defaultPath: defaultAgyPath)
+    }
+
     /// The canonical paths checked for `agent`, existing or not, without `~/.claude*` variants.
     func candidatePaths(for agent: AgentHistoryAgent) -> [String] {
         let paths: [String]
@@ -95,6 +102,8 @@ struct AgentHistoryRootLocator {
             paths = [grokPath()]
         case .opencode:
             paths = [openCodePath()]
+        case .agy:
+            paths = [agyPath()]
         }
         var seen = Set<String>()
         return paths.map(canonical).filter { seen.insert($0).inserted }
@@ -123,6 +132,14 @@ struct AgentHistoryRootLocator {
 
     private var defaultOpenCodePath: String {
         homePath(".local/share/opencode")
+    }
+
+    private func agyPath() -> String {
+        defaultAgyPath
+    }
+
+    private var defaultAgyPath: String {
+        homePath(".gemini/antigravity-cli")
     }
 
     /// Every `~/.claude*` directory except `~/.claude` itself that contains `projects/`, sorted by name.

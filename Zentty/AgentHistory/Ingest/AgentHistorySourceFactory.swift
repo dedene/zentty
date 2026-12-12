@@ -42,6 +42,8 @@ enum AgentHistorySourceFactory {
             return GrokHistorySource(root: root)
         case .opencode:
             return OpenCodeHistorySource(root: root, snapshotCopyPolicy: snapshotCopyPolicy)
+        case .agy:
+            return AgyHistorySource(root: root, snapshotCopyPolicy: snapshotCopyPolicy)
         }
     }
 }

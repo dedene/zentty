@@ -92,7 +92,7 @@ final class AgentHistoryDiscoveryProbeTests: XCTestCase {
             candidatePaths: { ["/checked/\($0.rawValue)"] }
         )
 
-        XCTAssertEqual(results.map(\.agent), [.claude, .codex, .grok, .opencode])
+        XCTAssertEqual(results.map(\.agent), [.claude, .codex, .grok, .opencode, .agy])
         XCTAssertEqual(results[0], AgentHistoryDetectedSource(
             agent: .claude, rootPath: fileRoot.path, isFound: true, sessionCount: 3,
             checkedPaths: ["/checked/claude"], problem: nil

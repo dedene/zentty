@@ -133,6 +133,8 @@ enum AgentHistoryResumeCommandBuilder {
             // Only the v1 CLI's `--model provider/model` is known; v2 and unknown get no flags (V2).
             let isV1 = generation?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "v1"
             if isV1, let model { arguments += ["--model", model] }
+        case .agy:
+            break
         }
         return arguments
     }
@@ -188,7 +190,7 @@ enum AgentHistoryResumeCommandBuilder {
             return ["none", "minimal", "low", "medium", "high", "xhigh"]
         case .grok:
             return ["low", "medium", "high"]
-        case .opencode:
+        case .opencode, .agy:
             return []
         }
     }

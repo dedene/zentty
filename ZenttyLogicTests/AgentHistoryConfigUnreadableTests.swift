@@ -150,7 +150,7 @@ final class AgentHistoryConfigUnreadableTests: AppKitTestCase {
         XCTAssertEqual(outcomes, [.refusedConfigUnreadable, .refusedConfigUnreadable, .refusedConfigUnreadable, .saved])
         let state = persistedState(fixture.paths)
         XCTAssertFalse(state.enabled)
-        XCTAssertEqual(state.enabledAgents, [.grok, .opencode])
+        XCTAssertEqual(state.enabledAgents, [.grok, .opencode, .agy])
         XCTAssertEqual(fixture.factory.count, 0)
     }
 

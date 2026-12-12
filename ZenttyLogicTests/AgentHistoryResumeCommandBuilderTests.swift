@@ -20,6 +20,7 @@ final class AgentHistoryResumeCommandBuilderTests: XCTestCase {
         case .codex: defaultID = "019a2b3c-4d5e-7f60-8a9b-0c1d2e3f4a5b"
         case .grok: defaultID = "6f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f"
         case .opencode: defaultID = "ses_abc123XYZ"
+        case .agy: defaultID = "dd86e431-6307-4930-9d01-94c67fc08b05"
         }
         return AgentHistoryResumeSource(
             sessionRowID: 1,

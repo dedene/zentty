@@ -78,10 +78,10 @@ final class AgentHistoryStateStoreTests: XCTestCase {
 
         state.setSource(.codex, enabled: false)
         state.setSource(.opencode, enabled: false)
-        XCTAssertEqual(state.enabledAgents, [.claude, .grok])
+        XCTAssertEqual(state.enabledAgents, [.claude, .grok, .agy])
 
         state.setSource(.codex, enabled: true)
-        XCTAssertEqual(state.enabledAgents, [.claude, .codex, .grok])
+        XCTAssertEqual(state.enabledAgents, [.claude, .codex, .grok, .agy])
     }
 
     func test_unknown_source_keys_and_fields_are_tolerated_and_kept() throws {
@@ -99,7 +99,7 @@ final class AgentHistoryStateStoreTests: XCTestCase {
         XCTAssertTrue(store.current.enabled)
         XCTAssertFalse(store.current.isSourceEnabled(.claude))
         XCTAssertEqual(store.current.sources["gemini"], true)
-        XCTAssertEqual(store.current.enabledAgents, [.codex, .grok, .opencode])
+        XCTAssertEqual(store.current.enabledAgents, [.codex, .grok, .opencode, .agy])
 
         try store.update { $0.setSource(.codex, enabled: false) }
 

@@ -6,6 +6,7 @@ enum AgentHistoryAgent: String, CaseIterable, Codable, Sendable {
     case codex
     case grok
     case opencode
+    case agy
 
     /// Maps a running pane's tool to its history agent; every other tool is nil.
     init?(tool: AgentTool) {
@@ -18,6 +19,8 @@ enum AgentHistoryAgent: String, CaseIterable, Codable, Sendable {
             self = .grok
         case .openCode:
             self = .opencode
+        case .agy:
+            self = .agy
         default:
             return nil
         }
@@ -33,6 +36,8 @@ enum AgentHistoryAgent: String, CaseIterable, Codable, Sendable {
             return .grok
         case .opencode:
             return .openCode
+        case .agy:
+            return .agy
         }
     }
 
@@ -50,6 +55,8 @@ enum AgentHistoryAgent: String, CaseIterable, Codable, Sendable {
             return AgentResumeCommandBuilder.validatedGrokSessionID(from: raw)
         case .opencode:
             return AgentResumeCommandBuilder.validatedOpenCodeSessionID(from: raw)
+        case .agy:
+            return AgentResumeCommandBuilder.validatedAgySessionID(from: raw)
         }
     }
 }
