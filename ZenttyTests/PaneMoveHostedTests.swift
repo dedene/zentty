@@ -460,6 +460,35 @@ final class PaneMoveHostedTests: XCTestCase {
         assertSameRuntime(runtime, for: "a1")
     }
 
+    /// Documented effect of the menu path, which the command shares: an overlay
+    /// follows its owner inside a window and closes when the owner leaves it.
+    func test_a_move_to_another_window_closes_the_overlays_of_the_pane_but_not_the_pane() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let overlayID = try one.openOverlay(
+            on: PaneID("a1"),
+            options: PaneOverlayIPCOptions(
+                command: "/bin/sleep 30", workingDirectory: "/tmp", wait: true,
+                follow: false, notify: false, sizePercent: 100, placement: .pane
+            )
+        ).id
+        settle("overlay mounted", delay: 0.3)
+        let overlay = try XCTUnwrap(adapters[overlayID])
+        XCTAssertEqual(overlay.closeCount, 0)
+        XCTAssertNotNil(one.worklaneStore.worklaneIndex(containingPane: overlayID))
+        let runtime = try XCTUnwrap(adapters[PaneID("a1")])
+
+        try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")
+        settle("overlay closed", delay: 0.3)
+
+        XCTAssertEqual(overlay.closeCount, 1, "the overlay's terminal was closed")
+        XCTAssertNil(one.worklaneStore.worklaneIndex(containingPane: overlayID))
+        XCTAssertNil(two.worklaneStore.worklaneIndex(containingPane: overlayID))
+        XCTAssertEqual(workspaceView()[two.key]?.worklanes["wl_y"]?.paneIDs, ["y1", "a1"])
+        assertNoSeededPaneClosed()
+        assertSameRuntime(runtime, for: "a1")
+    }
+
     func test_moving_the_last_pane_of_a_window_closes_that_window_and_keeps_the_pane_alive() throws {
         let windows = try makeWorkspace(windowTwo: [Spec("wl_x", ["x1"])])
         let (one, two) = (windows[0], windows[1])
