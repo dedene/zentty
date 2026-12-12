@@ -104,6 +104,7 @@ enum PaneMoveIPCHandler {
                 try moveAcrossWindows(
                     paneID: paneID,
                     from: windowController,
+                    worklane: sourceWorklaneID,
                     to: worklaneID,
                     in: destinationController,
                     follow: options.follow
@@ -174,6 +175,7 @@ enum PaneMoveIPCHandler {
     private static func moveAcrossWindows(
         paneID: PaneID,
         from source: MainWindowController,
+        worklane sourceWorklaneID: WorklaneID,
         to worklaneID: WorklaneID,
         in destination: MainWindowController,
         follow: Bool
@@ -187,8 +189,12 @@ enum PaneMoveIPCHandler {
             targetWorklaneID: worklaneID,
             activatesTarget: follow
         ) else {
-            // The worklane was found a moment ago on this same actor.
-            logger.error("pane move: worklane \(worklaneID.rawValue, privacy: .public) vanished after the pane left its window")
+            // The worklane was found a moment ago on this same actor, so this
+            // cannot happen; if it does, the pane goes back rather than being lost.
+            logger.fault("pane move: worklane \(worklaneID.rawValue, privacy: .public) vanished after the pane left its window")
+            if !putBack(extracted.payload, runtime: extracted.runtime, into: source, worklane: sourceWorklaneID) {
+                logger.fault("pane move: pane \(paneID.rawValue, privacy: .public) could not be put back in its window")
+            }
             throw PaneMoveIPCError.notMoved(paneID: paneID.rawValue)
         }
         if extracted.payload.sourceWindowShouldClose {
@@ -205,7 +211,19 @@ enum PaneMoveIPCHandler {
         into source: MainWindowController,
         worklane worklaneID: WorklaneID
     ) -> Bool {
-        false
+        // Its own worklane, unless the extract removed it; then the one on screen.
+        let store = source.worklaneStore
+        guard let target = [worklaneID, store.activeWorklaneID].first(where: { id in
+            store.worklanes.contains { $0.id == id }
+        }) else {
+            return false
+        }
+        return source.acceptCrossWindowPane(
+            payload: payload,
+            runtime: runtime,
+            targetWorklaneID: target,
+            activatesTarget: false
+        )
     }
 
     private static func stateName(of mode: FloatingPaneMode) -> String {
