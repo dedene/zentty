@@ -83,7 +83,7 @@ final class PaneMoveHostedTests: XCTestCase {
         let before = workspaceView()
 
         try send(["--to-worklane", "wl_b", "--follow"], from: "a1", in: one, worklane: "wl_a")
-        settle()
+        settle("window rendered", delay: 0.3)
 
         let after = workspaceView()
         XCTAssertEqual(after[one.key]?.activeWorklaneID, "wl_b")
@@ -92,16 +92,17 @@ final class PaneMoveHostedTests: XCTestCase {
         XCTAssertEqual(after[one.key]?.worklanes["wl_a"]?.paneIDs, ["a2"])
         XCTAssertEqual(after[one.key]?.worklanes["wl_c"], before[one.key]?.worklanes["wl_c"])
         XCTAssertEqual(after[two.key], before[two.key], "the other window is untouched")
+        assertWindowShows(one, worklane: "wl_b", panes: ["b1", "b2", "a1"], keyboardTo: "a1")
         assertNoSeededPaneClosed()
     }
 
     func test_a_move_into_the_active_worklane_keeps_keyboard_focus() throws {
         let one = try makeWorkspace()[0]
         let before = workspaceView()
-        let firstResponder = one.window.firstResponder
+        assertKeyboard(in: one, goesTo: "a1")
 
         try send(["--to-worklane", "wl_a"], from: "b2", in: one, worklane: "wl_b")
-        settle()
+        settle("window rendered", delay: 0.3)
 
         var expected = before
         expected.edit(one.key) { window in
@@ -110,7 +111,8 @@ final class PaneMoveHostedTests: XCTestCase {
         }
         assertView(expected)
         XCTAssertEqual(one.rootViewControllerForTesting.focusedPaneIDForTesting, PaneID("a1"))
-        XCTAssertTrue(one.window.firstResponder === firstResponder, "the first responder did not move")
+        assertKeyboard(in: one, goesTo: "a1")
+        assertWindowShows(one, worklane: "wl_a", panes: ["a1", "a2", "b2"])
         assertNoSeededPaneClosed()
     }
 
@@ -163,9 +165,10 @@ final class PaneMoveHostedTests: XCTestCase {
     func test_when_the_active_worklane_empties_the_destination_takes_over_with_its_own_focus() throws {
         let one = try makeWorkspace(windowOne: [Spec("wl_a", ["a1"]), Spec("wl_b", ["b1", "b2"]), Spec("wl_c", ["c1"])])[0]
         let before = workspaceView()
+        assertWindowShows(one, worklane: "wl_a", panes: ["a1"], keyboardTo: "a1")
 
         try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
-        settle()
+        settle("window rendered", delay: 0.3)
 
         var expected = before
         expected.edit(one.key) { window in
@@ -175,6 +178,32 @@ final class PaneMoveHostedTests: XCTestCase {
             window.edit("wl_c") { $0.paneIDs.append("a1") }
         }
         assertView(expected)
+        assertWindowShows(one, worklane: "wl_c", panes: ["c1", "a1"], keyboardTo: "c1")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_the_destination_takes_over_when_the_active_worklane_only_has_an_overlay_left() throws {
+        let one = try makeWorkspace(windowOne: [Spec("wl_a", ["a1"]), Spec("wl_b", ["b1", "b2"]), Spec("wl_c", ["c1"])])[0]
+        let overlayID = try one.openOverlay(
+            on: PaneID("a1"),
+            options: PaneOverlayIPCOptions(
+                command: "/bin/sleep 30", workingDirectory: "/tmp", wait: true,
+                follow: false, notify: false, sizePercent: 100, placement: .pane
+            )
+        ).id
+        settle("overlay mounted", delay: 0.3)
+        let before = workspaceView()
+        XCTAssertEqual(before[one.key]?.worklanes["wl_a"]?.paneIDs, ["a1", overlayID.rawValue])
+
+        try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        settle("window rendered", delay: 0.3)
+
+        let after = try XCTUnwrap(workspaceView()[one.key])
+        XCTAssertEqual(after.order, ["wl_b", "wl_c"], "the worklane left with an overlay is gone")
+        XCTAssertEqual(after.activeWorklaneID, "wl_c", "the view goes to the destination, not to a neighbour")
+        XCTAssertEqual(after.worklanes["wl_c"]?.focusedPaneID, "c1")
+        XCTAssertEqual(after.worklanes["wl_b"], before[one.key]?.worklanes["wl_b"])
+        assertWindowShows(one, worklane: "wl_c", panes: ["c1", "a1"], keyboardTo: "c1")
         assertNoSeededPaneClosed()
     }
 
@@ -260,6 +289,85 @@ final class PaneMoveHostedTests: XCTestCase {
         XCTAssertEqual(result.stdout, "wl_c\n")
         XCTAssertEqual(repeated.stdout, "wl_c\n", "a retry after a timeout is safe")
         assertView(before)
+        assertNoSeededPaneClosed()
+    }
+
+    func test_follow_on_a_move_to_the_worklane_the_pane_is_in_shows_that_pane() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+
+        let result = try send(["--to-worklane", "wl_b", "--follow"], from: "b2", in: one, worklane: "wl_b")
+        settle("window rendered", delay: 0.3)
+
+        XCTAssertEqual(result.stdout ?? "", "")
+        let after = workspaceView()
+        XCTAssertEqual(after[one.key]?.activeWorklaneID, "wl_b")
+        XCTAssertEqual(after[one.key]?.order, before[one.key]?.order)
+        XCTAssertEqual(after[one.key]?.worklanes["wl_b"]?.paneIDs, ["b1", "b2"])
+        XCTAssertEqual(after[one.key]?.worklanes["wl_b"]?.focusedPaneID, "b2")
+        XCTAssertEqual(after[one.key]?.worklanes["wl_a"], before[one.key]?.worklanes["wl_a"])
+        XCTAssertEqual(after[one.key]?.worklanes["wl_c"], before[one.key]?.worklanes["wl_c"])
+        XCTAssertEqual(after[one.key]?.readyPaneIDs.isSuperset(of: ["a1", "a2", "c1"]), true, "other worklanes keep their badges")
+        XCTAssertEqual(after[two.key], before[two.key], "the other window is untouched")
+        assertWindowShows(one, worklane: "wl_b", panes: ["b1", "b2"], keyboardTo: "b2")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_follow_on_new_for_a_pane_alone_in_its_worklane_shows_that_worklane() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+
+        let result = try send(["--to-worklane", "new", "--follow"], from: "c1", in: one, worklane: "wl_c")
+        settle("window rendered", delay: 0.3)
+
+        XCTAssertEqual(result.stdout, "wl_c\n")
+        let after = workspaceView()
+        XCTAssertEqual(after[one.key]?.activeWorklaneID, "wl_c")
+        XCTAssertEqual(after[one.key]?.order, before[one.key]?.order, "no worklane was created")
+        XCTAssertEqual(after[one.key]?.worklanes["wl_c"], before[one.key]?.worklanes["wl_c"])
+        XCTAssertEqual(after[one.key]?.worklanes["wl_a"], before[one.key]?.worklanes["wl_a"])
+        XCTAssertEqual(after[one.key]?.worklanes["wl_b"], before[one.key]?.worklanes["wl_b"])
+        XCTAssertEqual(after[two.key], before[two.key], "the other window is untouched")
+        assertWindowShows(one, worklane: "wl_c", panes: ["c1"], keyboardTo: "c1")
+        assertNoSeededPaneClosed()
+    }
+
+    /// The CLI retries a request that timed out, with the environment the shell
+    /// started with: the move already happened and the view is already where
+    /// `--follow` put it.
+    func test_a_retry_of_a_followed_move_that_already_happened_changes_nothing_more() throws {
+        let one = try makeWorkspace()[0]
+        try send(["--to-worklane", "wl_b", "--follow"], from: "a1", in: one, worklane: "wl_a")
+        settle("window rendered", delay: 0.3)
+        let afterMove = workspaceView()
+
+        let retry = try send(["--to-worklane", "wl_b", "--follow"], from: "a1", in: one, worklane: "wl_a")
+        settle("window rendered", delay: 0.3)
+
+        XCTAssertEqual(retry.stdout ?? "", "")
+        assertView(afterMove, "a retry")
+        assertWindowShows(one, worklane: "wl_b", panes: ["b1", "b2", "a1"], keyboardTo: "a1")
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_retry_of_a_followed_move_brings_the_view_back_to_the_pane() throws {
+        let one = try makeWorkspace()[0]
+        try send(["--to-worklane", "wl_b", "--follow"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+        one.worklaneStore.selectWorklane(id: WorklaneID("wl_c"))
+        settle("window rendered", delay: 0.3)
+        XCTAssertEqual(workspaceView()[one.key]?.activeWorklaneID, "wl_c")
+
+        try send(["--to-worklane", "wl_b", "--follow"], from: "a1", in: one, worklane: "wl_a")
+        settle("window rendered", delay: 0.3)
+
+        let after = try XCTUnwrap(workspaceView()[one.key])
+        XCTAssertEqual(after.activeWorklaneID, "wl_b")
+        XCTAssertEqual(after.worklanes["wl_b"]?.paneIDs, ["b1", "b2", "a1"])
+        XCTAssertEqual(after.worklanes["wl_b"]?.focusedPaneID, "a1")
+        assertWindowShows(one, worklane: "wl_b", panes: ["b1", "b2", "a1"], keyboardTo: "a1")
         assertNoSeededPaneClosed()
     }
 
@@ -453,11 +561,11 @@ final class PaneMoveHostedTests: XCTestCase {
         let windows = try makeWorkspace()
         let (one, two) = (windows[0], windows[1])
         let before = workspaceView()
-        let firstResponder = two.window.firstResponder
+        assertKeyboard(in: two, goesTo: "x1")
         let runtime = try XCTUnwrap(adapters[PaneID("b2")])
 
         try send(["--to-worklane", "wl_x"], from: "b2", in: one, worklane: "wl_b")
-        settle()
+        settle("window rendered", delay: 0.3)
 
         var expected = before
         expected.edit(one.key) { window in
@@ -470,7 +578,8 @@ final class PaneMoveHostedTests: XCTestCase {
         }
         assertView(expected)
         XCTAssertEqual(two.rootViewControllerForTesting.focusedPaneIDForTesting, PaneID("x1"))
-        XCTAssertTrue(two.window.firstResponder === firstResponder, "the first responder did not move")
+        assertKeyboard(in: two, goesTo: "x1")
+        assertWindowShows(two, worklane: "wl_x", panes: ["x1", "x2", "b2"])
         assertNoSeededPaneClosed()
         assertSameRuntime(runtime, for: "b2")
     }
@@ -798,6 +907,60 @@ final class PaneMoveHostedTests: XCTestCase {
             adapterCreations.filter { $0 == PaneID(pane) }.count, 1,
             "\(pane) was not recreated", file: file, line: line
         )
+    }
+
+    /// The first responder is the terminal view of `pane`: keyboard input goes
+    /// there, not only the store's idea of the focused pane.
+    private func assertKeyboard(
+        in controller: MainWindowController,
+        goesTo pane: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard let terminal = adapters[PaneID(pane)]?.spyView else {
+            return XCTFail("no terminal for \(pane)", file: file, line: line)
+        }
+        XCTAssertTrue(
+            controller.window.firstResponder === terminal,
+            "keyboard input goes to \(pane)'s terminal, not \(String(describing: controller.window.firstResponder))",
+            file: file, line: line
+        )
+    }
+
+    /// What the window draws, not what the store holds: the sidebar highlights
+    /// one worklane, the strip has views for exactly the panes of the worklane
+    /// on screen (`panes`), and, when given, the keyboard goes to `keyboardTo`.
+    private func assertWindowShows(
+        _ controller: MainWindowController,
+        worklane: String,
+        panes: [String],
+        keyboardTo pane: String? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard let sidebar = controller.window.contentView?.descendant(ofType: SidebarView.self) else {
+            return XCTFail("no sidebar", file: file, line: line)
+        }
+        let summaries = sidebar.debugAccessForTesting.worklaneSummaries
+        XCTAssertEqual(
+            summaries.filter(\.isActive).map(\.worklaneID.rawValue), [worklane],
+            "the sidebar highlights the worklane on screen", file: file, line: line
+        )
+        XCTAssertEqual(
+            summaries.map(\.worklaneID.rawValue), controller.worklaneStore.worklanes.map(\.id.rawValue),
+            "the sidebar lists the worklanes in order", file: file, line: line
+        )
+        let strip = controller.rootViewControllerForTesting.appCanvasViewForTesting.paneStripView
+        for paneID in seededPaneIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
+            XCTAssertEqual(
+                strip.paneContainerViewForTesting(paneID) != nil, panes.contains(paneID.rawValue),
+                "\(paneID.rawValue) \(panes.contains(paneID.rawValue) ? "is drawn" : "is not drawn")",
+                file: file, line: line
+            )
+        }
+        if let pane {
+            assertKeyboard(in: controller, goesTo: pane, file: file, line: line)
+        }
     }
 
     // MARK: - Workspace view
