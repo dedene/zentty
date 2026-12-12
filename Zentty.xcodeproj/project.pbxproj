@@ -99,6 +99,7 @@
 		1139F5A8823B615631F1616C /* LibghosttyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50D5CEB5E915AE3FBE158512 /* LibghosttyView.swift */; };
 		116F1C388CAD92205E226BBF /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 36B183F16CB963D13B16B5D0 /* libsqlite3.tbd */; };
 		11CC53B8D7E88E79372476A5 /* SidebarStatusResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15CCAA96572EBEF62BF5C4C0 /* SidebarStatusResolverTests.swift */; };
+		11D5448C5A5CF07ECA305966 /* PaneMoveCLITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE844CE2358024F6A6A8120 /* PaneMoveCLITests.swift */; };
 		11F81DAC790FB1CAE2F1571B /* PaneEventSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7F16F3FF44621C120FB7561 /* PaneEventSnapshotTests.swift */; };
 		11FAB1474DF52F548060619F /* HistorySearchRevocationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D75E47A3F5D651618772CC89 /* HistorySearchRevocationTests.swift */; };
 		1216C817399FFC2FF0A5D3AB /* ProjectIconResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60BF59A63F7D5CD79FD024A /* ProjectIconResolver.swift */; };
@@ -2262,6 +2263,7 @@
 		CF9621D1CEE89C6587055224 /* AgentForkCommandBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentForkCommandBuilderTests.swift; sourceTree = "<group>"; };
 		CFB4690A6E06FB3FC4C1909E /* PaneStripStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneStripStoreTests.swift; sourceTree = "<group>"; };
 		CFCF742A64E2965D1F7D4D01 /* MenuBarPaneSnapshotBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPaneSnapshotBuilder.swift; sourceTree = "<group>"; };
+		CFE844CE2358024F6A6A8120 /* PaneMoveCLITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneMoveCLITests.swift; sourceTree = "<group>"; };
 		D05BAB30A9E586C71EF65EAE /* ClaudeHistorySource+Records.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClaudeHistorySource+Records.swift"; sourceTree = "<group>"; };
 		D08C0137453B47FE9FC59D1E /* BookmarkNameSuggester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarkNameSuggester.swift; sourceTree = "<group>"; };
 		D0A839C056415CE7E238370C /* ClaudeHistorySourceTests+Cursors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClaudeHistorySourceTests+Cursors.swift"; sourceTree = "<group>"; };
@@ -3187,6 +3189,7 @@
 				BD913A7CC4DACE3AE5BF3685 /* Info.plist */,
 				4E798CB132575B4099C45612 /* OverlayCLITests.swift */,
 				580A62B8AB16A7CE16798B01 /* PaneControlCLITests.swift */,
+				CFE844CE2358024F6A6A8120 /* PaneMoveCLITests.swift */,
 				C15A14BDE2EEBB8C5AA0F3DD /* TmuxCompatCLITests.swift */,
 				D2D282138FCDC94B5D876B4D /* WorklaneGitContextResolverTests.swift */,
 				1AE59622A5FC54739F5CC7AA /* ZenttyCLIDiscoveryTests.swift */,
@@ -5580,6 +5583,7 @@
 				3FAD81475669881406FE233A /* FloatCLITests.swift in Sources */,
 				647F2DC8F2778083DFE3D96B /* OverlayCLITests.swift in Sources */,
 				FA9C2B0716F259132EA411BA /* PaneControlCLITests.swift in Sources */,
+				11D5448C5A5CF07ECA305966 /* PaneMoveCLITests.swift in Sources */,
 				A572532B0FE7572CF7278176 /* TmuxCompatCLITests.swift in Sources */,
 				B38B8A60FEC01BE8385B6ED1 /* WorklaneGitContextResolverTests.swift in Sources */,
 				1B65E294BA9A27D7FC2F2CCC /* ZenttyCLIDiscoveryTests.swift in Sources */,
