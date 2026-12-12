@@ -292,6 +292,44 @@ final class PaneMoveHostedTests: XCTestCase {
         assertNoSeededPaneClosed()
     }
 
+    /// An overlay is not a second tile to keep a worklane alive: the only tile
+    /// of a worklane is alone even when it owns one, so `new` has nothing to do,
+    /// and a retry cannot create a second worklane either. Both placements, on
+    /// the worklane on screen and on one in the background.
+    func test_new_for_a_lone_tile_that_owns_a_pane_overlay_changes_nothing_in_the_background() throws {
+        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .pane, active: "wl_a")
+    }
+
+    func test_new_for_a_lone_tile_that_owns_a_pane_overlay_changes_nothing_on_screen() throws {
+        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .pane, active: "wl_c")
+    }
+
+    func test_new_for_a_lone_tile_that_owns_a_worklane_overlay_changes_nothing_in_the_background() throws {
+        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .worklane, active: "wl_a")
+    }
+
+    func test_new_for_a_lone_tile_that_owns_a_worklane_overlay_changes_nothing_on_screen() throws {
+        try assertNewChangesNothingForALoneTileWithAnOverlay(placement: .worklane, active: "wl_c")
+    }
+
+    func test_follow_on_new_for_a_lone_tile_that_owns_an_overlay_shows_that_worklane() throws {
+        let one = try makeWorkspace()[0]
+        let overlayID = try openOverlay(in: one, on: "c1", placement: .pane)
+        let overlay = try XCTUnwrap(adapters[overlayID])
+        let before = workspaceView()
+
+        let result = try send(["--to-worklane", "new", "--follow"], from: "c1", in: one, worklane: "wl_c")
+        settle("window rendered", delay: 0.3)
+
+        XCTAssertEqual(result.stdout, "wl_c\n")
+        let after = try XCTUnwrap(workspaceView()[one.key])
+        XCTAssertEqual(after.activeWorklaneID, "wl_c")
+        XCTAssertEqual(after.order, before[one.key]?.order, "no worklane was created or removed")
+        XCTAssertEqual(after.worklanes["wl_c"]?.paneIDs, ["c1", overlayID.rawValue])
+        XCTAssertEqual(overlay.closeCount, 0)
+        assertNoSeededPaneClosed()
+    }
+
     func test_follow_on_a_move_to_the_worklane_the_pane_is_in_shows_that_pane() throws {
         let windows = try makeWorkspace()
         let (one, two) = (windows[0], windows[1])
@@ -917,6 +955,48 @@ final class PaneMoveHostedTests: XCTestCase {
         let settled = expectation(description: description)
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { settled.fulfill() }
         wait(for: [settled], timeout: 3.0)
+    }
+
+    /// Opens an overlay that owns `pane`, as `zentty overlay` does, and lets it mount.
+    private func openOverlay(
+        in window: MainWindowController,
+        on pane: String,
+        placement: OverlayPlacement
+    ) throws -> PaneID {
+        let overlayID = try window.openOverlay(
+            on: PaneID(pane),
+            options: PaneOverlayIPCOptions(
+                command: "/bin/sleep 30", workingDirectory: "/tmp", wait: true,
+                follow: false, notify: false, sizePercent: 100, placement: placement
+            )
+        ).id
+        settle("overlay mounted", delay: 0.3)
+        return overlayID
+    }
+
+    /// `new`, twice, for the lone tile `c1` that owns an overlay: the same
+    /// worklane comes back both times and nothing in the workspace changes.
+    private func assertNewChangesNothingForALoneTileWithAnOverlay(
+        placement: OverlayPlacement,
+        active: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let one = try makeWorkspace(windowOneActive: active)[0]
+        let overlayID = try openOverlay(in: one, on: "c1", placement: placement)
+        let overlay = try XCTUnwrap(adapters[overlayID], file: file, line: line)
+        let before = workspaceView()
+        XCTAssertEqual(before[one.key]?.worklanes["wl_c"]?.paneIDs, ["c1", overlayID.rawValue], file: file, line: line)
+
+        let first = try send(["--to-worklane", "new"], from: "c1", in: one, worklane: "wl_c")
+        let retry = try send(["--to-worklane", "new"], from: "c1", in: one, worklane: "wl_c")
+        settle("window rendered", delay: 0.3)
+
+        XCTAssertEqual(first.stdout, "wl_c\n", "the worklane the pane is in", file: file, line: line)
+        XCTAssertEqual(retry.stdout, "wl_c\n", "a retry is safe", file: file, line: line)
+        assertView(before, file: file, line: line)
+        XCTAssertEqual(overlay.closeCount, 0, "the overlay keeps running", file: file, line: line)
+        assertNoSeededPaneClosed(file: file, line: line)
     }
 
     /// No pane a test seeded had its terminal closed: a move keeps the process.
