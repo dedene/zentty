@@ -68,8 +68,9 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         )
 
         XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("B"), WorklaneID("C")])
+        XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
         XCTAssertEqual(store.activeWorklaneID, WorklaneID("B"))
-        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
+        XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("b1"), "the destination keeps its own focus")
     }
 
     func test_moving_with_activation_from_a_background_worklane_selects_the_destination_and_focuses_the_pane() {
