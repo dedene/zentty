@@ -1,3 +1,4 @@
+import CoreGraphics
 import XCTest
 @testable import Zentty
 
@@ -27,6 +28,7 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
 
         XCTAssertEqual(paneIDs(in: "A", of: store), ["a2"])
         XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
+        XCTAssertEqual(focusedPaneID(in: "B", of: store), PaneID("b1"))
         XCTAssertEqual(snapshot(of: store), before)
         XCTAssertTrue(changes.contains(.paneStructure(WorklaneID("A"))), "\(changes)")
         XCTAssertTrue(changes.contains(.paneStructure(WorklaneID("B"))), "\(changes)")
@@ -107,6 +109,68 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(store.activeWorklane?.focusedPaneID, PaneID("a1"))
         XCTAssertTrue(changes.contains(.paneStructure(WorklaneID("A"))), "\(changes)")
         XCTAssertTrue(changes.contains(.activeWorklaneChanged), "\(changes)")
+    }
+
+    // MARK: - Keyboard focus in the destination
+
+    func test_moving_a_pane_into_the_active_worklane_keeps_its_focused_pane() {
+        let store = makeStore(active: "C")
+        let before = snapshot(of: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("C"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(paneIDs(in: "A", of: store), ["a2"])
+        XCTAssertEqual(paneIDs(in: "C", of: store), ["c1", "a1"])
+        XCTAssertEqual(focusedPaneID(in: "C", of: store), PaneID("c1"))
+        XCTAssertEqual(snapshot(of: store), before)
+    }
+
+    func test_moving_the_focused_pane_out_of_the_active_worklane_into_a_background_one_keeps_the_destination_focus() {
+        let store = makeStore(active: "A")
+        let history = store.focusHistoryController.history
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(paneIDs(in: "B", of: store), ["b1", "a1"])
+        XCTAssertEqual(focusedPaneID(in: "B", of: store), PaneID("b1"))
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("A"))
+        XCTAssertEqual(focusedPaneID(in: "A", of: store), PaneID("a2"), "the source picks its next focus")
+        XCTAssertEqual(store.focusHistoryController.history, history)
+        XCTAssertNil(store.focusHistoryController.pendingReference)
+    }
+
+    func test_a_focused_float_in_the_destination_keeps_focus_when_a_tile_arrives_without_activation() throws {
+        let store = makeStore(active: "B")
+        let floatID = try XCTUnwrap(store.newFloat(
+            request: TerminalSessionRequest(workingDirectory: "/tmp"),
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800),
+            lifetime: .persistent
+        ))
+        XCTAssertEqual(focusedPaneID(in: "B", of: store), floatID)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("a1"),
+            targetWorklaneID: WorklaneID("B"),
+            sourceWorklaneID: WorklaneID("A"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(paneIDs(in: "A", of: store), ["a2"])
+        XCTAssertTrue(paneIDs(in: "B", of: store).contains("a1"))
+        XCTAssertEqual(focusedPaneID(in: "B", of: store), floatID)
     }
 
     // MARK: - Same window, new worklane
@@ -249,6 +313,10 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
 
     private func paneIDs(in worklaneID: String, of store: WorklaneStore) -> [String] {
         store.worklanes.first { $0.id == WorklaneID(worklaneID) }?.allPanes.map(\.id.rawValue) ?? []
+    }
+
+    private func focusedPaneID(in worklaneID: String, of store: WorklaneStore) -> PaneID? {
+        store.worklanes.first { $0.id == WorklaneID(worklaneID) }?.focusedPaneID
     }
 
     /// What the user can see or navigate back to: the active worklane, its
