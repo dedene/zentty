@@ -306,7 +306,11 @@ extension WorklaneStore {
 
         // A worklane that was on screen and just emptied hands the view to
         // the target even when the caller did not ask to follow the pane.
-        if activatesTarget || (sourceIsEmpty && sourceID == activeWorklaneID) {
+        // Overlay floats keep `hasLivePanes` true until the notification below
+        // closes or moves them, but they never keep a worklane alive: judge the
+        // source by its persistent panes, or `reconcileOverlayFloats` removes it
+        // and hands the view to a neighbour instead.
+        if activatesTarget || (!sourceWorklane.hasPersistentPanes && sourceID == activeWorklaneID) {
             activeWorklaneID = targetWorklaneID
         }
         refreshLastFocusedLocalWorkingDirectory()
@@ -363,6 +367,11 @@ extension WorklaneStore {
             else { return }
             let clamped = max(0, min(insertionIndex, worklanes.count))
             moveWorklane(id: source.id, toIndex: clamped > fromIndex ? clamped - 1 : clamped)
+            if activatesTarget, source.id != activeWorklaneID {
+                activeWorklaneID = source.id
+                refreshLastFocusedLocalWorkingDirectory()
+                notify(.activeWorklaneChanged)
+            }
             return
         }
 
