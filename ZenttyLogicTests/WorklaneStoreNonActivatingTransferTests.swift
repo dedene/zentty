@@ -839,21 +839,30 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(store.activeWorklaneID, WorklaneID("C"))
     }
 
-    /// Between windows the window closes around such a float, and stays open for a persistent one.
+    /// Between windows the window closes around such a float, and stays open
+    /// for a persistent one. T is left holding only the float when its tile
+    /// moves into S; the window then loses both tiles, T being what remains.
     func test_the_source_window_closes_around_an_ownerless_temporary_float_but_not_a_persistent_one() throws {
         for (temporary, closes) in [(true, true), (false, false)] {
             let store = WorklaneStore(
-                worklanes: [makeWorklane("S", panes: ["s1"])],
+                worklanes: [makeWorklane("S", panes: ["s1"]), makeWorklane("T", panes: ["t1"])],
                 activeWorklaneID: WorklaneID("S")
             )
-            _ = try openFloat(on: "s1", temporary: temporary, in: store)
-
-            let payload = try XCTUnwrap(store.extractPaneForCrossWindowTransfer(
-                paneID: PaneID("s1"),
+            _ = try openFloat(on: "t1", temporary: temporary, in: store)
+            store.transferPaneToWorklane(
+                paneID: PaneID("t1"),
+                targetWorklaneID: WorklaneID("S"),
+                sourceWorklaneID: WorklaneID("T"),
+                activatesTarget: false,
                 singleColumnWidth: singleColumnWidth
-            ))
+            )
+            XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("S"), WorklaneID("T")], "T keeps the float, temporary: \(temporary)")
 
-            XCTAssertEqual(payload.sourceWindowShouldClose, closes, "temporary: \(temporary)")
+            let first = try XCTUnwrap(store.extractPaneForCrossWindowTransfer(paneID: PaneID("t1"), singleColumnWidth: singleColumnWidth))
+            let last = try XCTUnwrap(store.extractPaneForCrossWindowTransfer(paneID: PaneID("s1"), singleColumnWidth: singleColumnWidth))
+
+            XCTAssertFalse(first.sourceWindowShouldClose, "s1 is still there, temporary: \(temporary)")
+            XCTAssertEqual(last.sourceWindowShouldClose, closes, "temporary: \(temporary)")
         }
     }
 
