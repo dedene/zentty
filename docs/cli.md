@@ -297,6 +297,46 @@ zentty pane resize left
 zentty pane resize 60%
 ```
 
+### Move
+
+Move a pane to another worklane, in the same window or in another one. With no positional target, moves the current or selected pane.
+
+```bash
+zentty pane move [<pane-index|pane-id>] --to-worklane <worklane-id|new> [--follow] [selectors]
+```
+
+- `--to-worklane <worklane-id>`: an existing worklane, in the pane's window or in another window. Find IDs with `zentty list worklanes`.
+- `--to-worklane new`: a new worklane in the pane's window. Prints the ID of the worklane the pane is in afterwards.
+- `--follow`: select the destination worklane and focus the moved pane.
+
+The pane keeps running: its terminal is moved, not restarted.
+
+Without `--follow` the view does not change. No window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. When a move within a window empties the worklane on screen, that worklane goes away and the destination is selected instead.
+
+The command fails and changes nothing when:
+
+- the pane is floating, picture-in-picture, or minimized. Dock it first with `zentty pane dock`.
+- a pane drag, a divider drag, or a worklane preview is in progress. Try again once it ends.
+- no window has the destination worklane, or two other windows both have a worklane with that ID. A worklane in the pane's own window wins over the same ID elsewhere.
+
+Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing, so repeating a move is safe. The CLI gives up on a request after 2 seconds, and the move may have completed by then.
+
+Moving a pane to another window:
+
+- closes the pane's overlays;
+- closes the source window when that was its last pane;
+- makes the source window show its first worklane when the pane was the last one in the worklane it displayed.
+
+Known limitation: the moved pane's shell keeps its old `ZENTTY_WORKLANE_ID` and `ZENTTY_WINDOW_ID`. `zentty pane` commands that name the pane, such as `pane focus` and `pane close`, still reach it. `zentty pane list`, `zentty select pane`, `zentty server`, and the tmux shim, run from inside it, act on the old location.
+
+Examples:
+
+```bash
+zentty pane move --to-worklane wl_123
+zentty pane move 2 --to-worklane wl_123 --follow
+zentty pane move --pane-id pn_123 --to-worklane new
+```
+
 ### Send Text
 
 Type text into a pane, then press Enter.
