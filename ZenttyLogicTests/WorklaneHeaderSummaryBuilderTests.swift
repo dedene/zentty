@@ -334,14 +334,14 @@ final class WorklaneHeaderSummaryBuilderTests: XCTestCase {
         XCTAssertEqual(summary.reviewChips, [])
     }
 
-    func test_summary_prefers_terminal_title_over_cwd_when_title_is_meaningful() {
+    func test_summary_prefers_terminal_title_over_cwd_when_title_is_meaningful() throws {
         let paneID = PaneID("pane-shell")
-        let homePath = NSHomeDirectory()
+        let projectPath = try makeRepositoryFixture()
         let worklane = makeWorklane(
             paneID: paneID,
             metadata: TerminalMetadata(
                 title: "peter@m1-pro-peter:~/Development/Zenjoy/Nimbu/Rails/nim...",
-                currentWorkingDirectory: "\(homePath)/Development/Zenjoy/Nimbu/Rails/nimbu",
+                currentWorkingDirectory: projectPath,
                 processName: "zsh",
                 gitBranch: nil
             )
@@ -704,6 +704,14 @@ final class WorklaneHeaderSummaryBuilderTests: XCTestCase {
             for: makeWorklane(paneID: paneID, metadata: metadata)
         )
         XCTAssertNil(untitled.worklaneTitle)
+    }
+
+    private func makeRepositoryFixture() throws -> String {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("zentty-header-summary-" + UUID().uuidString)
+        let project = root.appendingPathComponent("nimbu")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        return project.path
     }
 
     private func makeWorklane(
