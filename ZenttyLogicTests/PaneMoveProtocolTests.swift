@@ -90,15 +90,15 @@ final class PaneMoveProtocolTests: XCTestCase {
             (.unexpectedArgument("--bogus"), "Unexpected argument: --bogus."),
             (
                 .notAStripPane(paneID: "pn_1", state: "floating"),
-                "Pane pn_1 is floating; dock it first with 'zentty pane dock pn_1'."
+                "Pane pn_1 is floating; dock it first with 'zentty pane dock --pane-id pn_1'."
             ),
             (
                 .notAStripPane(paneID: "pn_2", state: "picture-in-picture"),
-                "Pane pn_2 is picture-in-picture; dock it first with 'zentty pane dock pn_2'."
+                "Pane pn_2 is picture-in-picture; dock it first with 'zentty pane dock --pane-id pn_2'."
             ),
             (
                 .notAStripPane(paneID: "pn_3", state: "minimized"),
-                "Pane pn_3 is minimized; dock it first with 'zentty pane dock pn_3'."
+                "Pane pn_3 is minimized; dock it first with 'zentty pane dock --pane-id pn_3'."
             ),
             (
                 .busy(windowID: "wd_1"),
