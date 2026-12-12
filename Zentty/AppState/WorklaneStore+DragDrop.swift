@@ -224,6 +224,11 @@ extension WorklaneStore {
         worklanes[sourceIndex] = sourceWorklane
 
         var targetWorklane = worklanes[targetIndex]
+        // Without activation the moved tile joins the target without taking
+        // its focus, so a worklane the user is looking at keeps its keyboard
+        // focus.
+        let keptFocusedPaneID = activatesTarget ? nil : targetWorklane.paneStripState.focusedPaneID
+        let keptFocusedFloatID = activatesTarget ? nil : targetWorklane.focusedFloatID
         let targetColumnCount = targetWorklane.paneStripState.columns.count
         let insertWidth = targetColumnCount == 0
             ? max(1, singleColumnWidth)
@@ -264,8 +269,12 @@ extension WorklaneStore {
         if let auxiliaryState {
             targetWorklane.auxiliaryStateByPaneID[paneID] = auxiliaryState
         }
-        // The moved tile takes focus in the target, even over a focused float.
-        targetWorklane.focusedFloatID = nil
+        if let keptFocusedPaneID {
+            targetWorklane.paneStripState.focusPane(id: keptFocusedPaneID)
+        }
+        // When activating, the moved tile takes focus in the target, even
+        // over a focused float.
+        targetWorklane.focusedFloatID = keptFocusedFloatID
 
         worklanes[targetIndex] = targetWorklane
 
