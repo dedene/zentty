@@ -754,6 +754,80 @@ final class PaneMoveHostedTests: XCTestCase {
         assertSameRuntime(runtime, for: "x1")
     }
 
+    // MARK: - A destination that does not take the pane
+
+    /// The accept after the extract cannot fail while the handler runs on the
+    /// main actor, so the way back is exercised through its own entry point:
+    /// extract, a refused accept, then what the handler does about it.
+    func test_a_pane_the_destination_refused_goes_back_to_its_worklane() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+        let runtime = try XCTUnwrap(adapters[PaneID("a1")])
+
+        let extracted = try XCTUnwrap(one.extractPaneForCrossWindowTransfer(paneID: PaneID("a1")))
+        XCTAssertFalse(two.acceptCrossWindowPane(
+            payload: extracted.payload, runtime: extracted.runtime, targetWorklaneID: WorklaneID("wl_gone")
+        ), "the destination refuses a worklane it does not have")
+        XCTAssertTrue(PaneMoveIPCHandler.putBack(
+            extracted.payload, runtime: extracted.runtime, into: one, worklane: WorklaneID("wl_a")
+        ))
+        settle("window rendered", delay: 0.3)
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["a2", "a1"]; $0.focusedPaneID = "a2" }
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+        assertSameRuntime(runtime, for: "a1")
+    }
+
+    func test_a_pane_the_destination_refused_goes_to_the_worklane_on_screen_when_its_own_is_gone() throws {
+        let windows = try makeWorkspace(
+            windowOne: [Spec("wl_a", ["a1", "a2"]), Spec("wl_b", ["b1"]), Spec("wl_c", ["c1"])]
+        )
+        let (one, two) = (windows[0], windows[1])
+        let before = workspaceView()
+        let runtime = try XCTUnwrap(adapters[PaneID("b1")])
+
+        let extracted = try XCTUnwrap(one.extractPaneForCrossWindowTransfer(paneID: PaneID("b1")))
+        XCTAssertTrue(extracted.payload.sourceWorklaneRemoved)
+        XCTAssertFalse(two.acceptCrossWindowPane(
+            payload: extracted.payload, runtime: extracted.runtime, targetWorklaneID: WorklaneID("wl_gone")
+        ))
+        XCTAssertTrue(PaneMoveIPCHandler.putBack(
+            extracted.payload, runtime: extracted.runtime, into: one, worklane: WorklaneID("wl_b")
+        ))
+        settle("window rendered", delay: 0.3)
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.worklanes.removeValue(forKey: "wl_b")
+            window.order = ["wl_a", "wl_c"]
+            window.edit("wl_a") { $0.paneIDs.append("b1") }
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+        assertSameRuntime(runtime, for: "b1")
+    }
+
+    /// The one case the existing window APIs cannot cover: a window left with
+    /// no worklane. The handler cannot get there (the destination is checked
+    /// on the same actor, just before the extract), and this pins that the
+    /// answer is "no", not a pane silently added to nothing.
+    func test_a_pane_cannot_go_back_to_a_window_that_has_no_worklane_left() throws {
+        let windows = try makeWorkspace(windowTwo: [Spec("wl_x", ["x1"])])
+        let (one, two) = (windows[0], windows[1])
+
+        let extracted = try XCTUnwrap(two.extractPaneForCrossWindowTransfer(paneID: PaneID("x1")))
+        XCTAssertTrue(two.worklaneStore.worklanes.isEmpty)
+        XCTAssertFalse(PaneMoveIPCHandler.putBack(
+            extracted.payload, runtime: extracted.runtime, into: two, worklane: WorklaneID("wl_x")
+        ))
+        XCTAssertNil(one.worklaneStore.worklaneIndex(containingPane: PaneID("x1")))
+    }
+
     // MARK: - Duplicate worklane IDs
 
     func test_a_destination_in_the_panes_own_window_wins_over_the_same_id_elsewhere() throws {

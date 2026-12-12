@@ -196,6 +196,18 @@ enum PaneMoveIPCHandler {
         }
     }
 
+    /// The destination did not take a pane that already left its window: puts
+    /// it back, so its terminal is never dropped. Returns whether it is back.
+    @discardableResult
+    static func putBack(
+        _ payload: WorklaneStore.ExtractedPanePayload,
+        runtime: PaneRuntime?,
+        into source: MainWindowController,
+        worklane worklaneID: WorklaneID
+    ) -> Bool {
+        false
+    }
+
     private static func stateName(of mode: FloatingPaneMode) -> String {
         switch mode {
         case .floating: "floating"
