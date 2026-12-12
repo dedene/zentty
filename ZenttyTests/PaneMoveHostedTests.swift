@@ -1166,7 +1166,8 @@ final class PaneMoveHostedTests: XCTestCase {
         let destination = try XCTUnwrap(workspaceView()[two.key])
         XCTAssertEqual(destination.order, ["wl_x"], "the destination did lose its worklane")
         XCTAssertEqual(destination.worklanes["wl_x"], before[two.key]?.worklanes["wl_x"], "and gained nothing")
-        assertNoSeededPaneClosed(except: [PaneID("y1")]) // y1 went with the worklane the test removed
+        assertNoSeededPaneClosed(except: [PaneID("y1")])
+        XCTAssertEqual(adapters[PaneID("y1")]?.closeCount, 1, "y1 closed once, with the worklane the test removed")
         assertSameRuntime(runtime, for: "a1")
     }
 
@@ -1193,7 +1194,8 @@ final class PaneMoveHostedTests: XCTestCase {
         }
         expected.windows[two.key] = workspaceView()[two.key]
         assertView(expected)
-        assertNoSeededPaneClosed(except: [PaneID("y1")]) // y1 went with the worklane the test removed
+        assertNoSeededPaneClosed(except: [PaneID("y1")])
+        XCTAssertEqual(adapters[PaneID("y1")]?.closeCount, 1, "y1 closed once, with the worklane the test removed")
         assertSameRuntime(runtime, for: "b1")
     }
 
