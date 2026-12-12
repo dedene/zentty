@@ -195,7 +195,8 @@ enum PaneMoveIPCHandler {
             // the main actor, so only a store subscriber reacting to the
             // extract could have removed it. The pane then goes back to the
             // window it left rather than being lost; if that window has no
-            // worklane left either, `putBack` says so and the fault is logged.
+            // worklane left either, the pane and its terminal are lost:
+            // `putBack` returns false and the fault is logged.
             logger.fault("pane move: worklane \(worklaneID.rawValue, privacy: .public) vanished after the pane left its window")
             if !putBack(extracted.payload, runtime: extracted.runtime, into: source, worklane: sourceWorklaneID) {
                 logger.fault("pane move: pane \(paneID.rawValue, privacy: .public) could not be put back in its window")
@@ -208,7 +209,9 @@ enum PaneMoveIPCHandler {
     }
 
     /// The destination did not take a pane that already left its window: puts
-    /// it back, so its terminal is never dropped. Returns whether it is back.
+    /// it back, so its terminal is not dropped while its window has a worklane
+    /// to take it. Returns whether it is back; false means none was left and
+    /// the terminal is lost.
     private static func putBack(
         _ payload: WorklaneStore.ExtractedPanePayload,
         runtime: PaneRuntime?,
