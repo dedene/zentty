@@ -777,7 +777,94 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(snapshot(of: store), before)
     }
 
+    /// The ordinary case (an active source that empties) tells subscribers
+    /// through `.worklaneListChanged` alone. With an overlay in the source it
+    /// still arrives, from the pass that closes the overlay, and no subscriber
+    /// is told anything while the old worklane is still the selected one.
+    func test_subscribers_hear_the_view_move_when_only_an_overlay_kept_the_source() throws {
+        for placement in [OverlayPlacement.pane, .worklane] {
+            let store = makeStore(active: "B")
+            try openOverlay(on: "b1", placement: placement, in: store)
+            var heard: [(change: WorklaneChange, active: WorklaneID)] = []
+            store.subscribe { [unowned store] in heard.append(($0, store.activeWorklaneID)) }
+
+            store.transferPaneToWorklane(
+                paneID: PaneID("b1"),
+                targetWorklaneID: WorklaneID("C"),
+                sourceWorklaneID: WorklaneID("B"),
+                activatesTarget: false,
+                singleColumnWidth: singleColumnWidth
+            )
+
+            XCTAssertTrue(heard.contains { $0.change == .worklaneListChanged }, "\(placement)")
+            XCTAssertFalse(heard.contains { $0.change == .activeWorklaneChanged }, "as when the source holds nothing else: \(placement)")
+            XCTAssertTrue(heard.allSatisfy { $0.active == WorklaneID("C") }, "\(placement)")
+        }
+    }
+
+    // MARK: - Floats that do not keep a worklane alive
+
+    /// `float new --temporary` opens a float with no owner. Like an overlay it
+    /// does not keep a worklane or a window alive, so the tile next to it is
+    /// alone; a persistent float does keep them.
+    func test_a_tile_next_to_an_ownerless_temporary_float_is_alone_but_not_next_to_a_persistent_one() throws {
+        for (temporary, alone) in [(true, true), (false, false)] {
+            let store = makeStore(active: "B")
+            _ = try openFloat(on: "b1", temporary: temporary, in: store)
+
+            let worklane = try XCTUnwrap(store.worklanes.first { $0.id == WorklaneID("B") })
+            XCTAssertEqual(worklane.isLastPersistentPane(PaneID("b1")), alone, "temporary: \(temporary)")
+        }
+    }
+
+    /// Moving the only tile out of the worklane on screen: the view goes to
+    /// the destination, and the worklane stays behind holding the float.
+    func test_an_ownerless_temporary_float_keeps_the_source_worklane_but_not_the_view() throws {
+        let store = makeStore(active: "B")
+        let temporary = try openFloat(on: "b1", temporary: true, in: store)
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("b1"),
+            targetWorklaneID: WorklaneID("C"),
+            sourceWorklaneID: WorklaneID("B"),
+            activatesTarget: false,
+            singleColumnWidth: singleColumnWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("A"), WorklaneID("B"), WorklaneID("C")])
+        XCTAssertEqual(paneIDs(in: "B", of: store), [temporary.rawValue])
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("C"))
+    }
+
+    /// Between windows the window closes around such a float, and stays open for a persistent one.
+    func test_the_source_window_closes_around_an_ownerless_temporary_float_but_not_a_persistent_one() throws {
+        for (temporary, closes) in [(true, true), (false, false)] {
+            let store = WorklaneStore(
+                worklanes: [makeWorklane("S", panes: ["s1"])],
+                activeWorklaneID: WorklaneID("S")
+            )
+            _ = try openFloat(on: "s1", temporary: temporary, in: store)
+
+            let payload = try XCTUnwrap(store.extractPaneForCrossWindowTransfer(
+                paneID: PaneID("s1"),
+                singleColumnWidth: singleColumnWidth
+            ))
+
+            XCTAssertEqual(payload.sourceWindowShouldClose, closes, "temporary: \(temporary)")
+        }
+    }
+
     // MARK: - Helpers
+
+    private func openFloat(on owner: String, temporary: Bool, in store: WorklaneStore) throws -> PaneID {
+        try store.newFloat(
+            from: PaneID(owner),
+            workingDirectory: nil,
+            command: nil,
+            temporary: temporary,
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800)
+        )
+    }
 
     /// Worklanes A (source), B (destination) and C, each pane showing a ready
     /// badge, so a transfer that selects any of them clears one.
