@@ -777,10 +777,13 @@ final class WorklaneStoreNonActivatingTransferTests: XCTestCase {
         XCTAssertEqual(snapshot(of: store), before)
     }
 
-    /// The ordinary case (an active source that empties) tells subscribers
-    /// through `.worklaneListChanged` alone. With an overlay in the source it
-    /// still arrives, from the pass that closes the overlay, and no subscriber
-    /// is told anything while the old worklane is still the selected one.
+    /// An active source that empties tells subscribers the view moved with
+    /// `.worklaneListChanged` alone, and never `.activeWorklaneChanged`. With
+    /// only an overlay left in the source the pass that closes the overlay and
+    /// removes the worklane posts the same `.worklaneListChanged`; the
+    /// transfer's own pane-structure changes come as well, which only re-render
+    /// the worklane on screen. In both cases the destination is already the
+    /// selected worklane whenever a subscriber hears anything.
     func test_subscribers_hear_the_view_move_when_only_an_overlay_kept_the_source() throws {
         for placement in [OverlayPlacement.pane, .worklane] {
             let store = makeStore(active: "B")
