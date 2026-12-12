@@ -14,10 +14,12 @@ struct PaneMoveCommand: ParsableCommand {
             restarted. Find worklane IDs with 'zentty list worklanes'.
 
             The view stays where it is: no window is raised, and each window keeps the worklane it \
-            shows, except that a move which leaves that worklane without panes shows the \
-            destination instead. If the moved pane had the focus, focus passes to a neighbouring \
-            pane. With --follow the destination worklane is selected and the moved pane is \
-            focused, in another window too, which is not raised either.
+            shows. The exceptions: a move within a window that leaves that worklane without panes \
+            shows the destination instead, and a window whose shown worklane is emptied by a pane \
+            leaving for another window shows its first worklane. If the moved pane had the focus, \
+            focus passes to a neighbouring pane. With --follow the destination worklane is \
+            selected and the moved pane is focused, in another window too, which is not raised \
+            either.
 
             Refused, with nothing changed: floating, picture-in-picture, and minimized panes (dock \
             them first with 'zentty pane dock --pane-id <id>'); a window with a drag, a float \

@@ -311,7 +311,7 @@ zentty pane move [<pane-index|pane-id>] --to-worklane <worklane-id|new> [--follo
 
 The pane keeps running: its terminal is moved, not restarted.
 
-Without `--follow` the view stays where it is: no window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. If the moved pane had the focus on screen, focus passes to a neighbouring pane. Two things change the view: `--follow` selects the destination worklane and focuses the moved pane (in another window it selects and focuses there, and that window is not raised either), and a move that leaves the worklane on screen without panes selects the destination instead. A worklane left without panes goes away, unless it still holds a float opened with `float new --temporary`, which keeps it in the background.
+Without `--follow` the view stays where it is: no window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. If the moved pane had the focus on screen, focus passes to a neighbouring pane. One more thing changes the view: when the move leaves the worklane that was on screen without panes, a move within a window selects the destination instead, and a move to another window leaves that window showing its first worklane (see below). Within a window, a worklane left without panes goes away, unless it still holds a float opened with `float new --temporary`, which keeps it in the background. A move to another window removes such a worklane too, its `--temporary` floats included. With `--follow` the destination worklane is selected and the moved pane is focused (in another window it selects and focuses there, and that window is not raised either).
 
 The command fails and changes nothing when:
 
