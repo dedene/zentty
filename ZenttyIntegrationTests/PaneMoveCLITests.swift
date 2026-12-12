@@ -106,17 +106,20 @@ final class PaneMoveCLITests: XCTestCase {
         }
     }
 
+    /// The code and message the app sends for a floating pane, as the wire
+    /// contract spells them (`PaneMoveProtocolTests` pins the app side).
     func test_server_errors_exit_nonzero_with_the_message() throws {
+        let message = "Pane pn_a is floating; dock it first with 'zentty pane dock --pane-id pn_a'."
         let server = try TmuxCaptureServer(response: AgentIPCResponse(
             id: "move", ok: false,
-            error: AgentIPCResponseError(code: "pane-move", message: "Pane pn_a is a floating pane, not a tile.")
+            error: AgentIPCResponseError(code: "pane_not_movable", message: message)
         ))
         defer { server.invalidate() }
 
         let result = try runCLI(["pane", "move", "--to-worklane", "wl_dest"], server: server)
 
         XCTAssertEqual(result.status, 1)
-        XCTAssertTrue(result.stderr.contains("is a floating pane, not a tile"), result.stderr)
+        XCTAssertEqual(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines), "Error: \(message)")
         XCTAssertEqual(result.stdout, "")
     }
 
