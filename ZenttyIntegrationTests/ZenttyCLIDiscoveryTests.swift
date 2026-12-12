@@ -53,15 +53,60 @@ final class ZenttyCLIDiscoveryTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0)
         XCTAssertEqual(request.kind, .discover)
         XCTAssertEqual(request.subcommand, "panes")
-        XCTAssertEqual(
-            request.arguments,
-            ["--window-id", "window-main", "--worklane-id", "worklane-main"]
-        )
+        // The pane's environment may name a worklane it has since left, so the CLI asks for every
+        // pane and keeps the worklane the pane is in now.
+        XCTAssertEqual(request.arguments, [])
         XCTAssertEqual(stderrPipe.fileHandleForReading.availableData, Data())
         let output = try JSONSerialization.jsonObject(
             with: stdoutPipe.fileHandleForReading.availableData
         )
         XCTAssertEqual((output as? [Any])?.count, 0)
+    }
+
+    func test_real_cli_pane_list_lists_the_worklane_the_pane_is_in_now() throws {
+        let run = try runCLIAgainstDiscovery(
+            ["pane", "list", "--json"],
+            environment: Self.movedPaneEnvironment,
+            panes: Self.movedPaneTopology
+        )
+
+        XCTAssertEqual(run.status, 0, run.stderr)
+        XCTAssertEqual(try run.listedPaneIDs(), ["pane-main", "pane-new-2"])
+    }
+
+    func test_real_cli_pane_list_falls_back_to_the_environment_worklane_for_a_pane_it_cannot_find() throws {
+        var environment = Self.movedPaneEnvironment
+        environment["ZENTTY_PANE_ID"] = "pane-closed"
+        let run = try runCLIAgainstDiscovery(
+            ["pane", "list", "--json"],
+            environment: environment,
+            panes: Self.movedPaneTopology
+        )
+
+        XCTAssertEqual(run.status, 0, run.stderr)
+        XCTAssertEqual(try run.listedPaneIDs(), ["pane-old-1", "pane-old-2"])
+    }
+
+    func test_real_cli_select_pane_prints_the_location_the_pane_is_in_now() throws {
+        let run = try runCLIAgainstDiscovery(
+            ["select", "pane"],
+            environment: Self.movedPaneEnvironment,
+            panes: Self.movedPaneTopology
+        )
+
+        XCTAssertEqual(run.status, 0, run.stderr)
+        XCTAssertEqual(run.stdout, "window window-new\nworklane worklane-new\npane pane-main\n")
+    }
+
+    func test_real_cli_select_pane_index_counts_in_the_worklane_the_pane_is_in_now() throws {
+        let run = try runCLIAgainstDiscovery(
+            ["select", "pane", "--pane-index", "2"],
+            environment: Self.movedPaneEnvironment,
+            panes: Self.movedPaneTopology
+        )
+
+        XCTAssertEqual(run.status, 0, run.stderr)
+        XCTAssertEqual(run.stdout, "window window-new\nworklane worklane-new\npane pane-new-2\n")
     }
 
     func test_real_cli_list_subcommands_honor_json_before_or_after_subcommand() throws {
@@ -435,6 +480,102 @@ final class ZenttyCLIDiscoveryTests: XCTestCase {
         let output = try JSONSerialization.jsonObject(with: stdoutData)
         XCTAssertEqual((output as? [Any])?.count, 0, file: file, line: line)
     }
+
+    /// The environment of a pane whose shell started in window-old/worklane-old. The pane has
+    /// since moved to window-new/worklane-new (see `movedPaneTopology`); the environment hasn't.
+    private static let movedPaneEnvironment = [
+        "ZENTTY_WINDOW_ID": "window-old",
+        "ZENTTY_WORKLANE_ID": "worklane-old",
+        "ZENTTY_PANE_ID": "pane-main",
+    ]
+
+    private static var movedPaneTopology: [DiscoveredPane] {
+        [
+            discoveredPane("pane-old-1", window: "window-old", worklane: "worklane-old", index: 1),
+            discoveredPane("pane-old-2", window: "window-old", worklane: "worklane-old", index: 2),
+            discoveredPane("pane-main", window: "window-new", worklane: "worklane-new", index: 1),
+            discoveredPane("pane-new-2", window: "window-new", worklane: "worklane-new", index: 2),
+        ]
+    }
+
+    private static func discoveredPane(_ id: String, window: String, worklane: String, index: Int) -> DiscoveredPane {
+        DiscoveredPane(
+            id: id,
+            windowID: window,
+            worklaneID: worklane,
+            index: index,
+            column: index,
+            title: id,
+            workingDirectory: nil,
+            isFocused: false,
+            agentTool: nil,
+            agentStatus: nil,
+            controlToken: nil
+        )
+    }
+
+    private struct CLIRun {
+        let status: Int32
+        let stdout: String
+        let stderr: String
+
+        func listedPaneIDs() throws -> [String] {
+            try JSONDecoder().decode([DiscoveredPane].self, from: Data(stdout.utf8)).map(\.id)
+        }
+    }
+
+    /// Runs the real CLI against a fake app that answers `panes` discovery from `panes`, filtered
+    /// by the request's `--window-id` and `--worklane-id` the way `DiscoveryIPCHandler` filters.
+    private func runCLIAgainstDiscovery(
+        _ arguments: [String],
+        environment routing: [String: String],
+        panes: [DiscoveredPane]
+    ) throws -> CLIRun {
+        let server = try RequestCaptureServer { request in
+            let windowID = Self.value(of: "--window-id", in: request.arguments)
+            let worklaneID = Self.value(of: "--worklane-id", in: request.arguments)
+            let matching = panes.filter { pane in
+                windowID.map { pane.windowID == $0 } ?? true
+                    && worklaneID.map { pane.worklaneID == $0 } ?? true
+            }
+            return AgentIPCResponse(
+                id: request.id,
+                ok: true,
+                result: AgentIPCResponseResult(discoveredPanes: matching)
+            )
+        }
+        defer { server.invalidate() }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: try builtCLIPath())
+        process.arguments = arguments
+
+        var environment = ProcessInfo.processInfo.environment
+        environment["ZENTTY_INSTANCE_SOCKET"] = server.socketPath
+        environment.merge(routing) { _, routingValue in routingValue }
+        process.environment = environment
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+
+        try process.run()
+        _ = try server.receiveOneRequest()
+        process.waitUntilExit()
+
+        return CLIRun(
+            status: process.terminationStatus,
+            stdout: String(decoding: stdoutPipe.fileHandleForReading.availableData, as: UTF8.self),
+            stderr: String(decoding: stderrPipe.fileHandleForReading.availableData, as: UTF8.self)
+        )
+    }
+
+    private static func value(of option: String, in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: option), arguments.indices.contains(index + 1) else {
+            return nil
+        }
+        return arguments[index + 1]
+    }
 }
 
 private final class RequestCaptureServer {
@@ -445,10 +586,18 @@ private final class RequestCaptureServer {
     private let semaphore = DispatchSemaphore(value: 0)
     private let tempDirectoryURL: URL
     private var capturedRequest: AgentIPCRequest?
-    private var response: AgentIPCResponse
+    private let respond: (AgentIPCRequest) -> AgentIPCResponse
 
-    init(response: AgentIPCResponse, tempDirectoryURL providedTempDirectoryURL: URL? = nil) throws {
-        self.response = response
+    convenience init(response: AgentIPCResponse, tempDirectoryURL: URL? = nil) throws {
+        try self.init(tempDirectoryURL: tempDirectoryURL) { _ in response }
+    }
+
+    /// Accepts one request and answers it with `respond(request)`.
+    init(
+        tempDirectoryURL providedTempDirectoryURL: URL? = nil,
+        respond: @escaping (AgentIPCRequest) -> AgentIPCResponse
+    ) throws {
+        self.respond = respond
         tempDirectoryURL = providedTempDirectoryURL ?? FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDirectoryURL, withIntermediateDirectories: true)
@@ -491,8 +640,9 @@ private final class RequestCaptureServer {
 
             do {
                 let requestData = try Self.readLine(from: clientFD)
-                capturedRequest = try JSONDecoder().decode(AgentIPCRequest.self, from: requestData)
-                try Self.write(response: response, to: clientFD)
+                let request = try JSONDecoder().decode(AgentIPCRequest.self, from: requestData)
+                capturedRequest = request
+                try Self.write(response: respond(request), to: clientFD)
             } catch {
             }
 
