@@ -311,12 +311,12 @@ zentty pane move [<pane-index|pane-id>] --to-worklane <worklane-id|new> [--follo
 
 The pane keeps running: its terminal is moved, not restarted.
 
-Without `--follow` the view does not change. No window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. If the moved pane had the focus on screen, which is the case when it moves itself, focus passes to a neighbouring pane. With `--follow` the destination worklane is selected and the moved pane is focused; a window other than the one that ran the command is not raised. When a move within a window empties the worklane on screen, that worklane goes away and the destination is selected instead.
+Without `--follow` the view does not change. No window is raised, each window keeps its active worklane, and the destination worklane keeps its focused pane. If the moved pane had the focus on screen, focus passes to a neighbouring pane. With `--follow` the destination worklane is selected and the moved pane is focused; a window other than the one that ran the command is not raised. When a move within a window empties the worklane on screen, that worklane goes away and the destination is selected instead.
 
 The command fails and changes nothing when:
 
 - the pane is floating, picture-in-picture, or minimized. Dock it first with `zentty pane dock --pane-id <pane-id>`.
-- the pane's window or the destination window has a pane drag, a divider drag, a float drag or resize, or a worklane preview in progress. The error names the window; try again once it ends. Nothing was moved, so retrying is safe.
+- the pane's window or the destination window has a pane drag, a divider drag, a float or picture-in-picture drag or resize, or a worklane preview in progress. The error names the window; try again once it ends. Nothing was moved, so retrying is safe.
 - no window has the destination worklane, or two or more other windows have a worklane with that ID. A worklane in the pane's own window wins over the same ID elsewhere.
 
 Moving a pane to the worklane it is already in, or the only pane of a worklane to `new`, succeeds and changes nothing. Overlays do not count as panes, so a pane that owns one is still alone; a floating pane does count. With `--follow` it still selects that worklane and focuses the pane. The CLI gives up on a request after 2 seconds, and the move may have completed by then.

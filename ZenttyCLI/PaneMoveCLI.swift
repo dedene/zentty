@@ -16,13 +16,14 @@ struct PaneMoveCommand: ParsableCommand {
             The view stays where it is: no window is raised, each window keeps its active \
             worklane, and the destination keeps its focused pane. If the moved pane had the focus \
             on screen, focus passes to a neighbouring pane. With --follow the destination worklane \
-            is selected and the moved pane is focused. When a move within a window empties the \
-            worklane on screen, that worklane goes away and the destination is selected.
+            is selected and the moved pane is focused; another window is still not raised. When a \
+            move within a window empties the worklane on screen, that worklane goes away and the \
+            destination is selected.
 
             Refused, with nothing changed: floating, picture-in-picture, and minimized panes (dock \
             them first with 'zentty pane dock --pane-id <id>'); a move while the pane's window or the \
-            destination window has a pane drag, divider drag, float gesture or worklane preview in \
-            progress (try again); a worklane ID that no window has, or that two or more other \
+            destination window has a pane drag, divider drag, float or picture-in-picture drag \
+            or resize, or worklane preview in progress (try again); a worklane ID that no window has, or that two or more other \
             windows share (a worklane in the pane's own window wins).
 
             Moving a pane to the worklane it is already in, or the only pane of a worklane to \
