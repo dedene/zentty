@@ -78,6 +78,20 @@ final class PaneMoveHostedTests: XCTestCase {
         XCTAssertEqual(sidebarPaneRowCounts(in: one)["wl_b"], 3)
     }
 
+    func test_the_sidebars_of_both_windows_list_a_pane_that_moved_to_a_background_worklane_of_the_other() throws {
+        let windows = try makeWorkspace()
+        let (one, two) = (windows[0], windows[1])
+        XCTAssertEqual(sidebarPaneRowCounts(in: one)["wl_a"], 2)
+        XCTAssertEqual(sidebarPaneRowCounts(in: two)["wl_y"], 1)
+
+        try send(["--to-worklane", "wl_y"], from: "a1", in: one, worklane: "wl_a")
+        settle("sidebars rendered", delay: 0.3)
+
+        XCTAssertEqual(sidebarPaneRowCounts(in: one)["wl_a"], 1, "the source window no longer lists it")
+        XCTAssertEqual(sidebarPaneRowCounts(in: two)["wl_y"], 2, "the destination window lists it in its background worklane")
+        XCTAssertEqual(sidebarPaneRowCounts(in: two)["wl_x"], 2, "and nothing else in that window changed")
+    }
+
     func test_follow_selects_the_destination_and_focuses_the_moved_pane() throws {
         let windows = try makeWorkspace()
         let (one, two) = (windows[0], windows[1])
@@ -149,6 +163,36 @@ final class PaneMoveHostedTests: XCTestCase {
         expected.edit(one.key) { window in
             window.edit("wl_a") { $0.paneIDs = ["a1"] }
             window.edit("wl_c") { $0.paneIDs.append("a2") }
+        }
+        assertView(expected)
+        assertNoSeededPaneClosed()
+    }
+
+    /// A positional `pn_` ID names a pane of the caller's worklane, as it does for `pane close`.
+    func test_a_positional_pane_id_picks_a_pane_of_the_callers_worklane() throws {
+        let one = try makeWorkspace(
+            windowOne: [Spec("wl_a", ["pn_a1", "pn_a2"]), Spec("wl_b", ["pn_b1"])]
+        )[0]
+        let before = workspaceView()
+
+        XCTAssertThrowsError(
+            try send(["--target", "pn_b1", "--to-worklane", "wl_a"], from: "pn_a1", in: one, worklane: "wl_a"),
+            "a pane of another worklane is not the caller's to pick"
+        ) {
+            guard case PaneRoutingError.paneNotFound = $0 else {
+                return XCTFail("unexpected error \($0)")
+            }
+        }
+        settle()
+        assertView(before)
+
+        try send(["--target", "pn_a2", "--to-worklane", "wl_b"], from: "pn_a1", in: one, worklane: "wl_a")
+        settle()
+
+        var expected = before
+        expected.edit(one.key) { window in
+            window.edit("wl_a") { $0.paneIDs = ["pn_a1"] }
+            window.edit("wl_b") { $0.paneIDs.append("pn_a2") }
         }
         assertView(expected)
         assertNoSeededPaneClosed()
@@ -593,6 +637,81 @@ final class PaneMoveHostedTests: XCTestCase {
 
         strip.cancelDividerDragForTesting()
         XCTAssertFalse(strip.isDividerDragActive)
+        assertNoSeededPaneClosed()
+    }
+
+    func test_a_move_waits_while_a_float_is_being_dragged() throws {
+        let one = try makeWorkspace()[0]
+        let layer = one.rootViewControllerForTesting.appCanvasViewForTesting.floatLayerView
+        let floatID = try XCTUnwrap(one.worklaneStore.newFloat(
+            request: TerminalSessionRequest(workingDirectory: "/tmp"),
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800)
+        ))
+        seededPaneIDs.insert(floatID)
+        settle("float mounted", delay: 0.6)
+        let host = try XCTUnwrap(layer.floatHostForTesting(floatID))
+        // The press the float container latches on a mouse-down, without the event plumbing.
+        host.activeGesture = ActiveFloatGesture(
+            kind: .move,
+            session: FloatDragSession(startMouse: .zero, startFrame: host.paneFrame, timestamp: 0),
+            didBegin: false,
+            startedOverLegend: false
+        )
+        XCTAssertTrue(layer.isGestureActive)
+        let busy = workspaceView()
+
+        XCTAssertThrowsError(try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy(windowID: one.key))
+        }
+        assertView(busy, "straight after the refusal")
+
+        host.cancelGesture()
+        XCTAssertFalse(layer.isGestureActive)
+        try send(["--to-worklane", "wl_c"], from: "a1", in: one, worklane: "wl_a")
+        settle()
+        XCTAssertEqual(workspaceView()[one.key]?.worklanes["wl_c"]?.paneIDs, ["c1", "a1"], "the move goes through once it ends")
+        assertNoSeededPaneClosed()
+    }
+
+    /// The handler checks the pane, then its kind, then the canvas, then the
+    /// destination, and the first check that fails is the one that answers.
+    func test_when_two_checks_fail_the_earlier_one_answers() throws {
+        let one = try makeWorkspace()[0]
+        let floatID = try XCTUnwrap(one.worklaneStore.newFloat(
+            request: TerminalSessionRequest(workingDirectory: "/tmp"),
+            canvas: CGRect(x: 0, y: 0, width: 1200, height: 800)
+        ))
+        seededPaneIDs.insert(floatID)
+        settle("float mounted", delay: 0.6)
+        let strip = one.rootViewControllerForTesting.appCanvasViewForTesting.paneStripView
+        strip.beginPaneDragForTesting(paneID: PaneID("a2"), cursorInStrip: CGPoint(x: strip.bounds.midX, y: strip.bounds.midY))
+        XCTAssertTrue(strip.isDragActive)
+        let busy = workspaceView()
+
+        XCTAssertThrowsError(
+            try send(["--target", "9", "--to-worklane", "wl_missing"], from: "a1", in: one, worklane: "wl_a"),
+            "an unknown pane before a busy canvas and an unknown destination"
+        ) {
+            guard case PaneRoutingError.paneNotFound = $0 else {
+                return XCTFail("unexpected error \($0)")
+            }
+        }
+        XCTAssertThrowsError(
+            try send(["--target", "3", "--to-worklane", "wl_missing"], from: "a1", in: one, worklane: "wl_a"),
+            "a float before a busy canvas and an unknown destination"
+        ) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .notAStripPane(paneID: floatID.rawValue, state: "floating"))
+        }
+        XCTAssertThrowsError(
+            try send(["--to-worklane", "wl_missing"], from: "a1", in: one, worklane: "wl_a"),
+            "a busy canvas before an unknown destination"
+        ) {
+            XCTAssertEqual($0 as? PaneMoveIPCError, .busy(windowID: one.key))
+        }
+        assertView(busy, "after the three refusals")
+
+        strip.cancelPaneDragForTesting()
+        wait(for: [expectation(for: NSPredicate { _, _ in !strip.isDragActive }, evaluatedWith: nil)], timeout: 5)
         assertNoSeededPaneClosed()
     }
 
@@ -1155,6 +1274,23 @@ final class PaneMoveHostedTests: XCTestCase {
         )
         XCTAssertTrue(renewed.ok, "\(String(describing: renewed.error))")
         XCTAssertEqual(workspaceView()[two.key]?.activeWorklaneID, "wl_y")
+        assertNoSeededPaneClosed()
+    }
+
+    /// A shell whose pane is gone still carries a token the server accepts for
+    /// the place it was, so the handler is what refuses: a move needs a pane to move.
+    func test_a_request_from_a_pane_that_is_gone_fails_through_the_server_and_changes_nothing() throws {
+        let one = try makeWorkspace()[0]
+        let (server, socket) = try startServer()
+        let gone = environment(of: "closed_pane", in: one, worklane: "wl_a", server: server)
+        let before = workspaceView()
+
+        let answer = try sendThroughServer(.paneMove, ["--to-worklane", "wl_b"], environment: gone, to: socket)
+
+        XCTAssertFalse(answer.ok)
+        XCTAssertEqual(answer.error?.code, "pane_not_found")
+        settle()
+        assertView(before)
         assertNoSeededPaneClosed()
     }
 
