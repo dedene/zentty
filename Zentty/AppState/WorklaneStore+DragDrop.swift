@@ -1,5 +1,25 @@
 import CoreGraphics
 
+/// A worklane's own keyboard focus, set aside while a moved tile joins it
+/// without activating it (`zentty pane move`) and put back afterwards. The
+/// strip and float insertions always focus the tile they place.
+private struct SetAsideFocus {
+    let stripPaneID: PaneID?
+    let floatID: PaneID?
+
+    init(of worklane: WorklaneState) {
+        stripPaneID = worklane.paneStripState.focusedPaneID
+        floatID = worklane.focusedFloatID
+    }
+
+    func restore(in worklane: inout WorklaneState) {
+        if let stripPaneID {
+            worklane.paneStripState.focusPane(id: stripPaneID)
+        }
+        worklane.focusedFloatID = floatID
+    }
+}
+
 extension WorklaneStore {
 
     // MARK: - Same-Worklane Reorder
@@ -224,11 +244,7 @@ extension WorklaneStore {
         worklanes[sourceIndex] = sourceWorklane
 
         var targetWorklane = worklanes[targetIndex]
-        // Without activation the moved tile joins the target without taking
-        // its focus, so a worklane the user is looking at keeps its keyboard
-        // focus.
-        let keptFocusedPaneID = activatesTarget ? nil : targetWorklane.paneStripState.focusedPaneID
-        let keptFocusedFloatID = activatesTarget ? nil : targetWorklane.focusedFloatID
+        let keptFocus = activatesTarget ? nil : SetAsideFocus(of: targetWorklane)
         let targetColumnCount = targetWorklane.paneStripState.columns.count
         let insertWidth = targetColumnCount == 0
             ? max(1, singleColumnWidth)
@@ -269,12 +285,12 @@ extension WorklaneStore {
         if let auxiliaryState {
             targetWorklane.auxiliaryStateByPaneID[paneID] = auxiliaryState
         }
-        if let keptFocusedPaneID {
-            targetWorklane.paneStripState.focusPane(id: keptFocusedPaneID)
+        if let keptFocus {
+            keptFocus.restore(in: &targetWorklane)
+        } else {
+            // The moved tile takes focus in the target, even over a focused float.
+            targetWorklane.focusedFloatID = nil
         }
-        // When activating, the moved tile takes focus in the target, even
-        // over a focused float.
-        targetWorklane.focusedFloatID = keptFocusedFloatID
 
         worklanes[targetIndex] = targetWorklane
 
@@ -611,6 +627,8 @@ extension WorklaneStore {
     /// into the named target worklane (assumed to live in this store's window).
     /// Appends as a new rightmost column sized to this store's `singleColumnWidth`,
     /// since the source's column width is relative to a different layout context.
+    /// With `activatesTarget: false` the target worklane's own focus stays as
+    /// it was and the active worklane is not changed.
     /// Returns `true` on success; `false` if the target worklane no longer exists.
     @discardableResult
     func insertExtractedPane(
@@ -624,6 +642,7 @@ extension WorklaneStore {
         }
 
         var targetWorklane = worklanes[targetIndex]
+        let keptFocus = activatesTarget ? nil : SetAsideFocus(of: targetWorklane)
         let targetColumnCount = targetWorklane.paneStripState.columns.count
         var pane = payload.pane
         let insertWidth = max(1, singleColumnWidth)
@@ -651,14 +670,22 @@ extension WorklaneStore {
                 requestReadyStatusIfNeeded(for: pane.id, in: &targetWorklane)
             }
         }
-        targetWorklane.focusedFloatID = nil
+        if let keptFocus {
+            keptFocus.restore(in: &targetWorklane)
+        } else {
+            targetWorklane.focusedFloatID = nil
+        }
 
         worklanes[targetIndex] = targetWorklane
-        activeWorklaneID = targetWorklaneID
+        if activatesTarget {
+            activeWorklaneID = targetWorklaneID
+        }
         refreshLastFocusedLocalWorkingDirectory()
 
         notify(.paneStructure(targetWorklaneID))
-        notify(.activeWorklaneChanged)
+        if activatesTarget {
+            notify(.activeWorklaneChanged)
+        }
         return true
     }
 

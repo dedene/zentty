@@ -3548,6 +3548,12 @@ extension RootViewController: AppActionRouterEnvironment {
         isWorklanePeekActive || isPointerGestureActive
     }
 
+    /// `isFloatCommandBlocked` for commands outside the float family that
+    /// reshuffle panes, such as `zentty pane move`.
+    var isCanvasBusy: Bool {
+        isFloatCommandBlocked
+    }
+
     /// A strip drag, divider drag or float gesture owns the mouse until its
     /// mouse-up.
     private var isPointerGestureActive: Bool {

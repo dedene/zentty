@@ -245,7 +245,8 @@ final class PaneMoveHostedTests: XCTestCase {
         ]
         for step in steps {
             step.enter()
-            settle("\(step.state) settled")
+            // The float animations finish on their own clock, and focus history follows them.
+            settle("\(step.state) settled", delay: 0.6)
             let before = workspaceView()
 
             XCTAssertThrowsError(
@@ -258,6 +259,7 @@ final class PaneMoveHostedTests: XCTestCase {
                     step.state
                 )
             }
+            assertView(before, "\(step.state), straight after the refusal")
             settle()
 
             assertView(before, step.state)
