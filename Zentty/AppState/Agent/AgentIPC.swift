@@ -1300,20 +1300,23 @@ final class AgentIPCServer: @unchecked Sendable {
     ) throws -> ResolvedPaneRequest {
         let selectors = try ParsedPaneSelectors.parse(arguments: request.arguments)
 
-        let target: AgentIPCTarget
+        let resolved: (target: AgentIPCTarget, isOnlyPaneWithItsID: Bool)
         let resolveTarget = {
             try MainActorShim.assumeIsolated {
-                try resolvePaneTarget(
+                let target = try resolvePaneTarget(
                     selectors: selectors,
                     environment: request.environment
                 )
+                let appDelegate = NSApp.delegate as? AppDelegate
+                return (target, appDelegate?.windowController(containingOnlyPane: target.paneID) != nil)
             }
         }
         if Thread.isMainThread {
-            target = try resolveTarget()
+            resolved = try resolveTarget()
         } else {
-            target = try DispatchQueue.main.sync(execute: resolveTarget)
+            resolved = try DispatchQueue.main.sync(execute: resolveTarget)
         }
+        let target = resolved.target
 
         let token = selectors.paneToken ?? request.environment["ZENTTY_PANE_TOKEN"] ?? ""
         guard authentication.isValid(
@@ -1321,6 +1324,12 @@ final class AgentIPCServer: @unchecked Sendable {
             windowID: target.windowID,
             worklaneID: target.worklaneID,
             paneID: target.paneID
+        ) || isOwnToken(
+            token,
+            for: target,
+            isOnlyPaneWithItsID: resolved.isOnlyPaneWithItsID,
+            environment: request.environment,
+            authentication: authentication
         ) else {
             throw PaneRoutingError.invalidPaneToken
         }
@@ -1348,6 +1357,32 @@ final class AgentIPCServer: @unchecked Sendable {
                 tool: request.tool
             ),
             target: target
+        )
+    }
+
+    /// Whether `target` is the calling pane and `token` is the one its shell started with. That
+    /// token names the window and worklane the pane started in, which no longer match once the
+    /// pane moves. The same request without selectors already reaches the pane wherever it is
+    /// now, so accepting the token when the selectors name the pane itself reaches nothing new.
+    /// That holds only while no other live pane has the same ID, which a restored session can
+    /// break; then the token has to match where the target is, as for any other pane.
+    private static func isOwnToken(
+        _ token: String,
+        for target: AgentIPCTarget,
+        isOnlyPaneWithItsID: Bool,
+        environment: [String: String],
+        authentication: AgentIPCAuthentication
+    ) -> Bool {
+        guard isOnlyPaneWithItsID,
+              let worklaneID = environment["ZENTTY_WORKLANE_ID"],
+              environment["ZENTTY_PANE_ID"] == target.paneID.rawValue else {
+            return false
+        }
+        return authentication.isValid(
+            token: token,
+            windowID: environment["ZENTTY_WINDOW_ID"].map(WindowID.init),
+            worklaneID: WorklaneID(worklaneID),
+            paneID: target.paneID
         )
     }
 
@@ -1414,10 +1449,17 @@ final class AgentIPCServer: @unchecked Sendable {
             return matches[0]
         }
 
+        // A pane keeps the ZENTTY_WINDOW_ID and ZENTTY_WORKLANE_ID its shell started with when it
+        // moves, so selectors default to the window and worklane the calling pane is in now.
+        let callerMatches = envPaneID.map { candidates(filteredByPane: $0) } ?? []
+        let caller = callerMatches.count == 1 ? callerMatches[0] : nil
+        let defaultWindowID = caller?.windowID ?? envWindowID
+        let defaultWorklaneID = caller?.worklaneID ?? envWorklaneID
+
         if let explicitPaneID {
             let match = try resolveSingle(
                 candidates(
-                    filteredByWindow: explicitWindowID ?? envWindowID,
+                    filteredByWindow: explicitWindowID ?? defaultWindowID,
                     filteredByWorklane: explicitWorklaneID,
                     filteredByPane: explicitPaneID
                 )
@@ -1430,13 +1472,13 @@ final class AgentIPCServer: @unchecked Sendable {
         }
 
         if let explicitPaneIndex {
-            let targetWorklaneID = explicitWorklaneID ?? envWorklaneID
+            let targetWorklaneID = explicitWorklaneID ?? defaultWorklaneID
             guard let targetWorklaneID else {
                 throw PaneRoutingError.missingTargetContext
             }
 
             let matchingWindows = windows.filter { controller in
-                (explicitWindowID ?? envWindowID).map { controller.windowID == $0 } ?? true
+                (explicitWindowID ?? defaultWindowID).map { controller.windowID == $0 } ?? true
                     && controller.discoveryWorkspaceState.worklanes.contains(where: { $0.id == targetWorklaneID })
             }
             guard matchingWindows.count == 1 else {

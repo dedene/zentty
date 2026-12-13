@@ -1196,6 +1196,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowControllers.values.first { $0.containsPane(paneID) }
     }
 
+    /// The window holding the pane when no other live pane has the same ID. A restored session
+    /// can repeat a pane ID, and then the ID alone does not say which pane is meant.
+    func windowController(containingOnlyPane paneID: PaneID) -> MainWindowController? {
+        let owners = windowControllers.values.flatMap { controller in
+            controller.discoveryWorkspaceState.worklanes
+                .flatMap(\.allPanes)
+                .filter { $0.id == paneID }
+                .map { _ in controller }
+        }
+        return owners.count == 1 ? owners[0] : nil
+    }
+
     func orderedWindowControllersForDiscovery() -> [MainWindowController] {
         windowControllers.values.sorted { lhs, rhs in
             lhs.windowOrder < rhs.windowOrder

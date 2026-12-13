@@ -28,9 +28,20 @@ enum ServerIPCHandler {
         command: ServerIPCCommand,
         target: AgentIPCTarget
     ) throws -> AgentIPCResponseResult {
-        guard let appDelegate = NSApp.delegate as? AppDelegate,
-              let windowController = target.windowID.flatMap(appDelegate.windowController(with:))
-                ?? appDelegate.windowController(containingWorklane: target.worklaneID) else {
+        guard let appDelegate = NSApp.delegate as? AppDelegate else {
+            return AgentIPCResponseResult()
+        }
+
+        // The target comes from the pane's environment, whose window and worklane are where the
+        // pane started; act on the worklane the pane is in now. When another live pane has the
+        // same ID, the ID can't say which one that is, so act where the environment says.
+        if let owner = appDelegate.windowController(containingOnlyPane: target.paneID),
+           let worklaneID = owner.worklaneID(containing: target.paneID) {
+            let current = AgentIPCTarget(windowID: owner.windowID, worklaneID: worklaneID, paneID: target.paneID)
+            return try owner.handleServerIPCCommand(command, target: current)
+        }
+        guard let windowController = target.windowID.flatMap(appDelegate.windowController(with:))
+            ?? appDelegate.windowController(containingWorklane: target.worklaneID) else {
             return AgentIPCResponseResult()
         }
 

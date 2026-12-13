@@ -24,6 +24,8 @@ Pane and layout commands accept these selector flags unless noted otherwise:
 - `--pane-index <pane-index>`: target a specific 1-based pane index within the selected worklane.
 - `--pane-token <pane-token>`: authorize out-of-pane control. The token only authenticates; it does not pick the pane. Outside the target pane, also pass `--pane-id` (or `--worklane-id` / `--window-id`) to say which pane you mean.
 
+Without `--window-id` or `--worklane-id`, selectors look in the window and worklane the calling pane is in now. A pane that moves to another worklane or window keeps the `ZENTTY_WINDOW_ID` and `ZENTTY_WORKLANE_ID` its shell started with, so don't pass those variables as selectors. The pane's own `ZENTTY_PANE_TOKEN` keeps working for commands run inside that pane after it moves. The tmux shim doesn't follow the pane: it keeps acting in the window that holds the worklane in `ZENTTY_WORKLANE_ID`, so after a move to another window it reaches the panes of the window the pane left, and once that worklane closes it reaches nothing. If a restored session left another pane with the same pane ID, the two can't be told apart: selectors, `pane list` and `select pane` then use the environment's window and worklane, the token works only where the pane started, and a command without selectors can act on the other pane with that ID.
+
 Discovery commands accept:
 
 - `--window-id <window-id>`: filter by window.
@@ -58,7 +60,7 @@ zentty worklane list [--window-id <window-id>] [--worklane-id <worklane-id>] [--
 zentty pane list [--window-id <window-id>] [--worklane-id <worklane-id>] [--include-control-token] [--json]
 ```
 
-`zentty pane list` defaults to the calling pane's current worklane when no window or worklane filter is provided. Use `zentty list panes` for broader discovery.
+`zentty pane list` defaults to the calling pane's current worklane when no window or worklane filter is provided, including after the pane has moved. Use `zentty list panes` for broader discovery.
 
 Examples:
 
@@ -86,6 +88,12 @@ Examples:
 ```bash
 zentty select pane --pane-index 2
 zentty select pane --pane-index 2 --shell --include-control-token
+```
+
+Without selectors it prints the calling pane where it is now. After a pane moves, a script that reads `ZENTTY_WINDOW_ID` or `ZENTTY_WORKLANE_ID` itself can update them:
+
+```bash
+eval "$(zentty select pane --shell --include-control-token)"
 ```
 
 ## Split

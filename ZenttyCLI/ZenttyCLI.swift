@@ -692,16 +692,24 @@ struct PaneListCommand: ParsableCommand {
     var json = false
 
     mutating func run() throws {
-        var arguments = filters.arguments()
         let environment = ProcessInfo.processInfo.environment
-        if filters.windowID == nil, filters.worklaneID == nil,
-           let worklaneID = environment["ZENTTY_WORKLANE_ID"] {
-            if let windowID = environment["ZENTTY_WINDOW_ID"] {
-                arguments.append(contentsOf: ["--window-id", windowID])
-            }
-            arguments.append(contentsOf: ["--worklane-id", worklaneID])
+        guard filters.windowID == nil, filters.worklaneID == nil,
+              let environmentWorklaneID = environment["ZENTTY_WORKLANE_ID"] else {
+            try renderPanes(arguments: filters.arguments(), json: json)
+            return
         }
-        try renderPanes(arguments: arguments, json: json)
+        // A pane keeps the ZENTTY_WINDOW_ID and ZENTTY_WORKLANE_ID its shell started with when it
+        // moves, so list every pane and keep the worklane this pane is in now. When another pane
+        // has the same ID, only the environment tells them apart.
+        try renderPanes(arguments: filters.arguments(), json: json) { panes in
+            let callers = panes.filter { $0.id == environment["ZENTTY_PANE_ID"] }
+            let caller = callers.count == 1 ? callers.first : nil
+            let windowID = caller?.windowID ?? environment["ZENTTY_WINDOW_ID"]
+            let worklaneID = caller?.worklaneID ?? environmentWorklaneID
+            return panes.filter { pane in
+                pane.worklaneID == worklaneID && windowID.map { pane.windowID == $0 } ?? true
+            }
+        }
     }
 }
 

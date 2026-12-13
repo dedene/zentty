@@ -302,33 +302,31 @@ struct SelectPaneCommand: ParsableCommand {
             throw ValidationError("Not running inside a Zentty instance.")
         }
 
-        var discoveryArguments: [String] = []
-        if let windowID = target.windowID ?? env["ZENTTY_WINDOW_ID"] {
-            discoveryArguments.append(contentsOf: ["--window-id", windowID])
-        }
-
-        let resolvedWorklaneID = target.worklaneID ?? env["ZENTTY_WORKLANE_ID"]
-        if target.paneIndex != nil || target.worklaneID != nil {
-            guard let resolvedWorklaneID else {
-                throw ValidationError("Pane index selection requires a worklane. Pass --worklane-id or run inside a pane.")
-            }
-            discoveryArguments.append(contentsOf: ["--worklane-id", resolvedWorklaneID])
-        }
-        if includeControlToken {
-            discoveryArguments.append("--include-control-token")
-        }
-
         let panes = try DiscoveryIPC.send(
             subcommand: "panes",
-            arguments: discoveryArguments
+            arguments: includeControlToken ? ["--include-control-token"] : []
         )?.result?.discoveredPanes ?? []
 
+        // A pane keeps the ZENTTY_WINDOW_ID and ZENTTY_WORKLANE_ID its shell started with when it
+        // moves, so the window and worklane default to where the calling pane is now. When another
+        // pane has the same ID, only the environment tells them apart.
+        let callers = panes.filter { $0.id == env["ZENTTY_PANE_ID"] }
+        let caller = callers.count == 1 ? callers.first : nil
+        let windowID = target.windowID ?? caller?.windowID ?? env["ZENTTY_WINDOW_ID"]
+        var candidates = panes.filter { pane in windowID.map { pane.windowID == $0 } ?? true }
+        if target.paneIndex != nil || target.worklaneID != nil {
+            guard let worklaneID = target.worklaneID ?? caller?.worklaneID ?? env["ZENTTY_WORKLANE_ID"] else {
+                throw ValidationError("Pane index selection requires a worklane. Pass --worklane-id or run inside a pane.")
+            }
+            candidates = candidates.filter { $0.worklaneID == worklaneID }
+        }
+
         let selectedPane: DiscoveredPane? = if let paneID = target.paneID {
-            panes.first(where: { $0.id == paneID })
+            candidates.first(where: { $0.id == paneID })
         } else if let paneIndex = target.paneIndex {
-            panes.first(where: { $0.index == paneIndex })
+            candidates.first(where: { $0.index == paneIndex })
         } else if let paneID = env["ZENTTY_PANE_ID"] {
-            panes.first(where: { $0.id == paneID })
+            candidates.first(where: { $0.id == paneID })
         } else {
             nil
         }
@@ -480,11 +478,15 @@ private func renderTopologyOverview(_ overview: TopologyOverview) {
     }
 }
 
-func renderPanes(arguments: [String], json: Bool) throws {
-    let panes = try DiscoveryIPC.send(
+func renderPanes(
+    arguments: [String],
+    json: Bool,
+    selecting select: ([DiscoveredPane]) -> [DiscoveredPane] = { $0 }
+) throws {
+    let panes = try select(DiscoveryIPC.send(
         subcommand: "panes",
         arguments: arguments
-    )?.result?.discoveredPanes ?? []
+    )?.result?.discoveredPanes ?? [])
 
     if json {
         try printJSON(panes)
