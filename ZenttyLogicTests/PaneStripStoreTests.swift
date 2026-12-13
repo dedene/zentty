@@ -4452,6 +4452,153 @@ final class PaneStripStoreTests: XCTestCase {
         XCTAssertEqual(insertedColumn.width, 640, accuracy: 0.001)
     }
 
+    func test_transferPaneToWorklane_otherWorklane_flatBoundaryInsideColumnJoinsThatColumn() throws {
+        let layoutContext = PaneLayoutContext(
+            displayClass: .largeDisplay,
+            preset: .balanced,
+            viewportWidth: 1500,
+            leadingVisibleInset: 0,
+            sizing: .balanced
+        )
+        let store = makeTransferStore(
+            layoutContext: layoutContext,
+            targetColumnPaneIDs: ["stack-1", "stack-2", "stack-3"]
+        )
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("moving"),
+            targetWorklaneID: WorklaneID("target"),
+            atPaneIndex: 1,
+            singleColumnWidth: layoutContext.singlePaneWidth
+        )
+
+        let target = try XCTUnwrap(store.worklanes.first(where: { $0.id == WorklaneID("target") }))
+        XCTAssertEqual(
+            target.paneStripState.columns.map { $0.panes.map(\.id.rawValue) },
+            [["stack-1", "moving", "stack-2", "stack-3"]]
+        )
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("target"))
+        XCTAssertEqual(
+            store.worklanes.first(where: { $0.id == WorklaneID("source") })?.paneStripState.panes.map(\.id.rawValue),
+            ["staying"]
+        )
+    }
+
+    /// The sidebar offers every boundary between two pane rows, including
+    /// inside a column too full to take another pane. Such a drop used to take
+    /// the pane out of its worklane and insert it nowhere.
+    func test_transferPaneToWorklane_otherWorklane_flatBoundaryInsideFullColumnKeepsPaneInItsWorklane() throws {
+        let layoutContext = PaneLayoutContext(
+            displayClass: .largeDisplay,
+            preset: .balanced,
+            viewportWidth: 1500,
+            leadingVisibleInset: 0,
+            sizing: .balanced
+        )
+        let stackIDs = (1...7).map { "stack-\($0)" }
+        let store = makeTransferStore(layoutContext: layoutContext, targetColumnPaneIDs: stackIDs)
+        let worklanesBefore = store.worklanes
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("moving"),
+            targetWorklaneID: WorklaneID("target"),
+            atPaneIndex: 3,
+            singleColumnWidth: layoutContext.singlePaneWidth
+        )
+
+        XCTAssertEqual(store.worklanes, worklanesBefore, "a refused drop changes nothing")
+        XCTAssertEqual(changes, [], "and tells nobody")
+        let allPaneIDs = store.worklanes.flatMap { $0.paneStripState.panes.map(\.id.rawValue) }
+        XCTAssertEqual(allPaneIDs.filter { $0 == "moving" }.count, 1, "the dragged pane exists exactly once")
+        XCTAssertEqual(allPaneIDs.sorted(), (["moving", "staying"] + stackIDs).sorted())
+        XCTAssertEqual(
+            store.worklanes.first(where: { $0.id == WorklaneID("source") })?.paneStripState.panes.map(\.id.rawValue),
+            ["moving", "staying"],
+            "the refused drop leaves the source worklane as it was"
+        )
+        XCTAssertEqual(
+            store.worklanes.first(where: { $0.id == WorklaneID("target") })?.paneStripState.panes.map(\.id.rawValue),
+            stackIDs
+        )
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("source"))
+    }
+
+    /// The worst case of the same drop: the dragged pane is the only tile of
+    /// its worklane, which went away with it.
+    func test_transferPaneToWorklane_otherWorklane_flatBoundaryInsideFullColumnKeepsWorklaneOfItsLastTile() throws {
+        let layoutContext = PaneLayoutContext(
+            displayClass: .largeDisplay,
+            preset: .balanced,
+            viewportWidth: 1500,
+            leadingVisibleInset: 0,
+            sizing: .balanced
+        )
+        let stackIDs = (1...7).map { "stack-\($0)" }
+        let store = makeTransferStore(
+            layoutContext: layoutContext,
+            sourceColumnPaneIDs: ["moving"],
+            targetColumnPaneIDs: stackIDs
+        )
+        let worklanesBefore = store.worklanes
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        store.transferPaneToWorklane(
+            paneID: PaneID("moving"),
+            targetWorklaneID: WorklaneID("target"),
+            atPaneIndex: 3,
+            singleColumnWidth: layoutContext.singlePaneWidth
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [WorklaneID("source"), WorklaneID("target")], "the worklane stays")
+        XCTAssertEqual(store.worklanes, worklanesBefore, "a refused drop changes nothing")
+        XCTAssertEqual(changes, [], "and tells nobody")
+        XCTAssertEqual(store.worklanes.flatMap { $0.paneStripState.panes.map(\.id.rawValue) }.filter { $0 == "moving" }.count, 1)
+        XCTAssertEqual(store.activeWorklaneID, WorklaneID("source"))
+    }
+
+    /// Worklane "source" (active) holds one column per `sourceColumnPaneIDs`
+    /// entry; worklane "target" holds one column of `targetColumnPaneIDs`.
+    private func makeTransferStore(
+        layoutContext: PaneLayoutContext,
+        sourceColumnPaneIDs: [String] = ["moving", "staying"],
+        targetColumnPaneIDs: [String]
+    ) -> WorklaneStore {
+        func column(_ id: String, _ paneIDs: [String], width: CGFloat) -> PaneColumnState {
+            PaneColumnState(
+                id: PaneColumnID(id),
+                panes: paneIDs.map { PaneState(id: PaneID($0), title: $0) },
+                width: width,
+                focusedPaneID: PaneID(paneIDs[0]),
+                lastFocusedPaneID: PaneID(paneIDs[0])
+            )
+        }
+        return WorklaneStore(
+            worklanes: [
+                WorklaneState(
+                    id: WorklaneID("source"),
+                    title: "SOURCE",
+                    paneStripState: PaneStripState(
+                        columns: sourceColumnPaneIDs.map { column($0, [$0], width: 640) },
+                        focusedColumnID: PaneColumnID(sourceColumnPaneIDs[0])
+                    )
+                ),
+                WorklaneState(
+                    id: WorklaneID("target"),
+                    title: "TARGET",
+                    paneStripState: PaneStripState(
+                        columns: [column("stack", targetColumnPaneIDs, width: 600)],
+                        focusedColumnID: PaneColumnID("stack")
+                    )
+                ),
+            ],
+            layoutContext: layoutContext,
+            activeWorklaneID: WorklaneID("source")
+        )
+    }
+
     func test_duplicatePaneToWorklane_sameWorklane_insertsCopyAtFlatBoundary() throws {
         let layoutContext = PaneLayoutContext(
             displayClass: .largeDisplay,
