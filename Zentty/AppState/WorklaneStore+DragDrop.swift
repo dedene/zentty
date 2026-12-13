@@ -214,7 +214,6 @@ extension WorklaneStore {
         )
 
         let auxiliaryState = sourceWorklane.auxiliaryStateByPaneID.removeValue(forKey: paneID)
-        worklanes[sourceIndex] = sourceWorklane
 
         var targetWorklane = worklanes[targetIndex]
         let targetColumnCount = targetWorklane.paneStripState.columns.count
@@ -238,13 +237,17 @@ extension WorklaneStore {
                     width: insertWidth
                 )
             case .intoColumn(let columnID, let targetPaneID, let localIndex):
-                targetWorklane.paneStripState.insertPaneIntoColumn(
+                // A column too full to take another pane refuses the drop. The
+                // source has not been written back yet, so the pane stays where it was.
+                guard targetWorklane.paneStripState.insertPaneIntoColumn(
                     removal.pane,
                     columnID: columnID,
                     targetPaneID: targetPaneID,
                     atPaneIndex: localIndex,
                     availableHeight: 1200
-                )
+                ) else {
+                    return
+                }
             }
         } else {
             targetWorklane.paneStripState.insertPaneAsColumn(
@@ -260,6 +263,7 @@ extension WorklaneStore {
         // The moved tile takes focus in the target, even over a focused float.
         targetWorklane.focusedFloatID = nil
 
+        worklanes[sourceIndex] = sourceWorklane
         worklanes[targetIndex] = targetWorklane
 
         let sourceWorklaneID = sourceWorklane.id
