@@ -109,6 +109,28 @@ final class ZenttyCLIDiscoveryTests: XCTestCase {
         XCTAssertEqual(run.stdout, "window window-new\nworklane worklane-new\npane pane-new-2\n")
     }
 
+    func test_real_cli_pane_list_uses_the_environment_worklane_when_two_panes_share_the_pane_id() throws {
+        let run = try runCLIAgainstDiscovery(
+            ["pane", "list", "--json"],
+            environment: Self.movedPaneEnvironment,
+            panes: Self.repeatedPaneIDTopology
+        )
+
+        XCTAssertEqual(run.status, 0, run.stderr)
+        XCTAssertEqual(try run.listedPaneIDs(), ["pane-main", "pane-old-2"])
+    }
+
+    func test_real_cli_select_pane_uses_the_environment_location_when_two_panes_share_the_pane_id() throws {
+        let run = try runCLIAgainstDiscovery(
+            ["select", "pane"],
+            environment: Self.movedPaneEnvironment,
+            panes: Self.repeatedPaneIDTopology
+        )
+
+        XCTAssertEqual(run.status, 0, run.stderr)
+        XCTAssertEqual(run.stdout, "window window-old\nworklane worklane-old\npane pane-main\n")
+    }
+
     func test_real_cli_list_subcommands_honor_json_before_or_after_subcommand() throws {
         let cases: [(subcommand: String, arguments: [String], result: AgentIPCResponseResult)] = [
             ("windows", ["list", "--json", "windows"], AgentIPCResponseResult(discoveredWindows: [])),
@@ -495,6 +517,17 @@ final class ZenttyCLIDiscoveryTests: XCTestCase {
             discoveredPane("pane-old-2", window: "window-old", worklane: "worklane-old", index: 2),
             discoveredPane("pane-main", window: "window-new", worklane: "worklane-new", index: 1),
             discoveredPane("pane-new-2", window: "window-new", worklane: "worklane-new", index: 2),
+        ]
+    }
+
+    /// A restored session can leave two live panes with the same ID. The one listed first is not
+    /// the one the environment names.
+    private static var repeatedPaneIDTopology: [DiscoveredPane] {
+        [
+            discoveredPane("pane-main", window: "window-new", worklane: "worklane-new", index: 1),
+            discoveredPane("pane-new-2", window: "window-new", worklane: "worklane-new", index: 2),
+            discoveredPane("pane-main", window: "window-old", worklane: "worklane-old", index: 1),
+            discoveredPane("pane-old-2", window: "window-old", worklane: "worklane-old", index: 2),
         ]
     }
 
