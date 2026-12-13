@@ -79,6 +79,26 @@ The `[agents]` section holds agent behaviour that isn't tied to one integration:
 fork_destination = "split_right"
 ```
 
+Zentty keeps the Mac awake while an agent pane is running. The display can still sleep. Turn it off with **Prevent sleep while agents run** in Settings → General, or in `config.toml`:
+
+```toml
+[agent_caffeination]
+enabled = false
+```
+
+## Floating panes settings
+
+The `[floats]` section covers [floating panes](cli.md#floating-panes), also in Settings → General:
+
+```toml
+[floats]
+auto_pop_needs_input = true
+pip_size = "small"
+```
+
+- `auto_pop_needs_input` (**Pop up minimized agents that need input**, on by default): show a minimized pane as picture in picture while its agent waits for you, and put it back once the agent moves on.
+- `pip_size`: how wide a picture-in-picture pane is drawn, `small` (the default) or `medium`.
+
 ## Agent History settings
 
 Agent History indexes your past Claude Code, Codex, Grok and opencode conversations so you can search and resume them from **Agent History…** (⌘⇧H) or with `zentty history` (see [CLI](cli.md)). It's off until you turn it on in Settings → Agent History, and it doesn't read any conversations before then.
