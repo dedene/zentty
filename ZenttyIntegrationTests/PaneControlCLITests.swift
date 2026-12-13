@@ -150,7 +150,58 @@ final class PaneControlCLITests: XCTestCase {
         XCTAssertTrue(result.stderr.contains("Unknown event type 'agents.phase'"), result.stderr)
     }
 
+    // MARK: - every pane subcommand
+
+    /// A `pane` subcommand the CLI offers but the app no longer decodes only
+    /// fails at run time, with an opaque error. Run each one with no
+    /// arguments: those that reach the wire must send a name the app accepts;
+    /// those that fail usage checks before connecting are skipped.
+    func test_every_pane_subcommand_that_reaches_the_wire_is_one_the_app_accepts() throws {
+        let help = try runCLI(["pane", "--help"])
+        XCTAssertEqual(help.status, 0, help.stderr)
+        let names = Self.subcommandNames(inHelp: help.stdout)
+        XCTAssertTrue(names.contains("close"), "could not read the subcommands from: \(help.stdout)")
+
+        var reachedTheWire: Set<String> = []
+        for name in names {
+            let server = try TmuxCaptureServer(response: AgentIPCResponse(id: name, ok: true))
+            defer { server.invalidate() }
+
+            guard try runCLI(["pane", name], server: server, awaitsRequest: false).status == 0 else { continue }
+            let request = try server.receiveOneRequest(timeout: 1)
+            guard request.kind == .pane, let wireName = request.subcommand else { continue }
+            reachedTheWire.insert(name)
+            XCTAssertNotNil(
+                PaneIPCSubcommand(rawValue: wireName),
+                "'zentty pane \(name)' sends '\(wireName)', which the app does not accept"
+            )
+        }
+        // Without this the loop could skip every command and pass.
+        XCTAssertTrue(
+            Set(["close", "focus", "fork"]).isSubset(of: reachedTheWire),
+            "too few pane subcommands reached the wire to prove anything: \(reachedTheWire.sorted())"
+        )
+    }
+
     // MARK: - Helpers
+
+    private static func subcommandNames(inHelp help: String) -> [String] {
+        var names: [String] = []
+        var inSubcommands = false
+        for line in help.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("SUBCOMMANDS:") {
+                inSubcommands = true
+            } else if inSubcommands {
+                guard line.hasPrefix("  "), !line.hasPrefix("   ") else {
+                    if line.isEmpty { break }
+                    continue
+                }
+                let name = line.dropFirst(2).prefix { $0 != " " }
+                if !name.isEmpty, name.allSatisfy({ $0.isLowercase || $0 == "-" }) { names.append(String(name)) }
+            }
+        }
+        return names
+    }
 
     private struct Result {
         let request: AgentIPCRequest?
@@ -160,11 +211,14 @@ final class PaneControlCLITests: XCTestCase {
     }
 
     /// Runs the built CLI. `standardInput` nil means /dev/null; otherwise it
-    /// arrives through a pipe that closes after the data.
+    /// arrives through a pipe that closes after the data. With a server,
+    /// `awaitsRequest: false` leaves reading the request to the caller, for
+    /// commands that may exit without connecting.
     private func runCLI(
         _ arguments: [String],
         server: TmuxCaptureServer? = nil,
-        standardInput: Data? = nil
+        standardInput: Data? = nil,
+        awaitsRequest: Bool = true
     ) throws -> Result {
         let productsURL = ProcessInfo.processInfo.environment["BUILT_PRODUCTS_DIR"].map {
             URL(fileURLWithPath: $0, isDirectory: true)
@@ -203,7 +257,7 @@ final class PaneControlCLITests: XCTestCase {
                 try? stdinPipe.fileHandleForWriting.close()
             }
         }
-        let request = try server?.receiveOneRequest()
+        let request = try awaitsRequest ? server?.receiveOneRequest() : nil
         guard XCTWaiter().wait(for: [completed], timeout: 5) == .completed else {
             XCTFail("pane CLI timed out: \(arguments)")
             throw POSIXError(.ETIMEDOUT)
