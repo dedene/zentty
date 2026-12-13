@@ -45,7 +45,7 @@ If they are missing, do not assume pane control works. Explain that the command 
 "$ZENTTY" select pane --pane-index 2 --shell
 ```
 
-`pane list` and selectors without `--window-id` or `--worklane-id` follow the calling pane to the worklane it is in now. Don't pass `$ZENTTY_WINDOW_ID` or `$ZENTTY_WORKLANE_ID` as selectors: they keep the values the shell started with when the pane moves.
+`pane list` and selectors without `--window-id` or `--worklane-id` follow the calling pane to the worklane it is in now (unless a restored session left another pane with the same ID). Don't pass `$ZENTTY_WINDOW_ID` or `$ZENTTY_WORKLANE_ID` as selectors: they keep the values the shell started with when the pane moves.
 
 Use `--include-control-token` only when you need to control a pane from outside its own environment:
 
