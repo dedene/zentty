@@ -69,7 +69,6 @@ Common pane actions:
 "$ZENTTY" pane focus 2
 "$ZENTTY" pane focus left
 "$ZENTTY" pane resize 60%
-"$ZENTTY" pane zoom
 "$ZENTTY" pane fork
 "$ZENTTY" pane fork 2 --down
 "$ZENTTY" layout thirds

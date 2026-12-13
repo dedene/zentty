@@ -274,14 +274,6 @@ zentty pane fork 2 --down
 zentty pane fork --pane-id pn_123 --worklane
 ```
 
-### Zoom
-
-Toggle zoomed-out pane view for the selected pane.
-
-```bash
-zentty pane zoom [selectors]
-```
-
 ### Resize
 
 Resize the focused pane by direction or set a column width percentage.
