@@ -24,7 +24,7 @@ Pane and layout commands accept these selector flags unless noted otherwise:
 - `--pane-index <pane-index>`: target a specific 1-based pane index within the selected worklane.
 - `--pane-token <pane-token>`: authorize out-of-pane control. The token only authenticates; it does not pick the pane. Outside the target pane, also pass `--pane-id` (or `--worklane-id` / `--window-id`) to say which pane you mean.
 
-Without `--window-id` or `--worklane-id`, selectors look in the window and worklane the calling pane is in now. A pane that moves to another worklane or window keeps the `ZENTTY_WINDOW_ID` and `ZENTTY_WORKLANE_ID` its shell started with, so don't pass those variables as selectors. The pane's own `ZENTTY_PANE_TOKEN` keeps working for that pane after it moves. If a restored session left another pane with the same pane ID, the two can't be told apart: selectors, `pane list` and `select pane` then use the environment's window and worklane, and the token works only where the pane started.
+Without `--window-id` or `--worklane-id`, selectors look in the window and worklane the calling pane is in now. A pane that moves to another worklane or window keeps the `ZENTTY_WINDOW_ID` and `ZENTTY_WORKLANE_ID` its shell started with, so don't pass those variables as selectors. The pane's own `ZENTTY_PANE_TOKEN` keeps working for commands run inside that pane after it moves. If a restored session left another pane with the same pane ID, the two can't be told apart: selectors, `pane list` and `select pane` then use the environment's window and worklane, and the token works only where the pane started.
 
 Discovery commands accept:
 
