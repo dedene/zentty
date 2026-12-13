@@ -5,8 +5,16 @@ import XCTest
 final class CodexToolStatusResolverTests: XCTestCase {
     // A fixed instant near the present: the reducer's idle/unresolved-stop
     // visibility windows are evaluated against the real wall clock inside
-    // reducedStatus(), so the fixture clock must sit close to "now".
-    private let clock = Date()
+    // reducedStatus(), so the fixture clock must sit close to "now". It is
+    // taken in setUp(), not at instance creation: XCTest creates every test
+    // instance when the suite is built, which can be minutes before this test
+    // runs.
+    private var clock = Date()
+
+    override func setUp() async throws {
+        try await super.setUp()
+        clock = Date()
+    }
 
     private func makeResolver() -> CodexToolStatusResolver {
         CodexToolStatusResolver(now: { [clock] in clock })
