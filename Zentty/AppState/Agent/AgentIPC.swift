@@ -1300,20 +1300,23 @@ final class AgentIPCServer: @unchecked Sendable {
     ) throws -> ResolvedPaneRequest {
         let selectors = try ParsedPaneSelectors.parse(arguments: request.arguments)
 
-        let target: AgentIPCTarget
+        let resolved: (target: AgentIPCTarget, isOnlyPaneWithItsID: Bool)
         let resolveTarget = {
             try MainActorShim.assumeIsolated {
-                try resolvePaneTarget(
+                let target = try resolvePaneTarget(
                     selectors: selectors,
                     environment: request.environment
                 )
+                let appDelegate = NSApp.delegate as? AppDelegate
+                return (target, appDelegate?.windowController(containingOnlyPane: target.paneID) != nil)
             }
         }
         if Thread.isMainThread {
-            target = try resolveTarget()
+            resolved = try resolveTarget()
         } else {
-            target = try DispatchQueue.main.sync(execute: resolveTarget)
+            resolved = try DispatchQueue.main.sync(execute: resolveTarget)
         }
+        let target = resolved.target
 
         let token = selectors.paneToken ?? request.environment["ZENTTY_PANE_TOKEN"] ?? ""
         guard authentication.isValid(
@@ -1321,7 +1324,13 @@ final class AgentIPCServer: @unchecked Sendable {
             windowID: target.windowID,
             worklaneID: target.worklaneID,
             paneID: target.paneID
-        ) || isOwnToken(token, for: target, environment: request.environment, authentication: authentication) else {
+        ) || isOwnToken(
+            token,
+            for: target,
+            isOnlyPaneWithItsID: resolved.isOnlyPaneWithItsID,
+            environment: request.environment,
+            authentication: authentication
+        ) else {
             throw PaneRoutingError.invalidPaneToken
         }
 
@@ -1355,13 +1364,17 @@ final class AgentIPCServer: @unchecked Sendable {
     /// token names the window and worklane the pane started in, which no longer match once the
     /// pane moves. The same request without selectors already reaches the pane wherever it is
     /// now, so accepting the token when the selectors name the pane itself reaches nothing new.
+    /// That holds only while no other live pane has the same ID, which a restored session can
+    /// break; then the token has to match where the target is, as for any other pane.
     private static func isOwnToken(
         _ token: String,
         for target: AgentIPCTarget,
+        isOnlyPaneWithItsID: Bool,
         environment: [String: String],
         authentication: AgentIPCAuthentication
     ) -> Bool {
-        guard let worklaneID = environment["ZENTTY_WORKLANE_ID"],
+        guard isOnlyPaneWithItsID,
+              let worklaneID = environment["ZENTTY_WORKLANE_ID"],
               environment["ZENTTY_PANE_ID"] == target.paneID.rawValue else {
             return false
         }
