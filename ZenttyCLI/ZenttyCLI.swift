@@ -666,7 +666,6 @@ struct PaneCommandGroup: ParsableCommand {
             PaneCloseCommand.self,
             PaneForkCommand.self,
             PaneRenameCommand.self,
-            PaneZoomCommand.self,
             PaneResizeCommand.self,
             PaneSendCommand.self,
             PaneSendKeyCommand.self,
@@ -906,19 +905,6 @@ struct PaneForkCommand: ParsableCommand {
         if let stdout = response?.result?.stdout {
             print(stdout, terminator: "")
         }
-    }
-}
-
-struct PaneZoomCommand: ParsableCommand {
-    static let configuration = CommandConfiguration(
-        commandName: "zoom",
-        abstract: "Toggle zoomed-out pane view."
-    )
-
-    @OptionGroup var target: PaneTargetOptions
-
-    mutating func run() throws {
-        _ = try PaneIPC.send(subcommand: "zoom", arguments: target.selectorArguments())
     }
 }
 
