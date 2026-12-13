@@ -204,6 +204,8 @@ List panes in the current worklane by default.
 zentty pane list [--window-id <window-id>] [--worklane-id <worklane-id>] [--include-control-token] [--json]
 ```
 
+`agentTool` and `agentStatus` are the agent and phase the sidebar shows, the same as `zentty events` reports: `starting`, `running`, `needs-input`, `unresolved-stop` or `idle`.
+
 ### Focus
 
 Focus a pane by index, pane ID, or direction.

@@ -529,6 +529,7 @@ final class PaneCommandExecutor {
 
         return worklane.allPanes.enumerated().map { offset, pane in
             let auxiliaryState = worklane.auxiliaryStateByPaneID[pane.id]
+            let agent = PaneEventSnapshot.listAgent(for: auxiliaryState)
             return PaneListEntry(
                 index: offset + 1,
                 id: pane.id.rawValue,
@@ -536,8 +537,8 @@ final class PaneCommandExecutor {
                 title: WorklaneContextFormatter.trimmed(pane.customTitle) ?? pane.title,
                 workingDirectory: auxiliaryState?.shellContext?.path,
                 isFocused: focusedPaneID == pane.id,
-                agentTool: auxiliaryState?.agentStatus?.tool.displayName,
-                agentStatus: auxiliaryState?.agentStatus?.state.rawValue,
+                agentTool: agent.tool,
+                agentStatus: agent.status,
                 mode: worklane.floatingPane(id: pane.id)?.mode.wireName
             )
         }

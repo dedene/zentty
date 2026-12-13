@@ -224,6 +224,30 @@ final class WorklaneStoreFloatStatusTests: XCTestCase {
         XCTAssertNil(executor.resolvePaneID("3", in: worklaneID))
     }
 
+    /// The list reads the presentation the sidebar shows, not the raw hook
+    /// state. Seeded after init, which renormalizes every presentation.
+    func test_pane_list_reports_the_presented_phase() throws {
+        let store = makeStore()
+        let worklaneIndex = try XCTUnwrap(store.worklanes.firstIndex { $0.id == worklaneID })
+        XCTAssertEqual(
+            main(store)?.auxiliaryStateByPaneID[agentID]?.agentStatus?.state,
+            .running,
+            "precondition: the raw hook state says running"
+        )
+        store.worklanes[worklaneIndex].auxiliaryStateByPaneID[agentID]?.presentation.recognizedTool = .claudeCode
+        store.worklanes[worklaneIndex].auxiliaryStateByPaneID[agentID]?.presentation.runtimePhase = .idle
+        let executor = makeExecutor(store: store)
+
+        let entries = executor.paneListEntries(for: worklaneID)
+
+        let agent = try XCTUnwrap(entries.first { $0.id == agentID.rawValue })
+        XCTAssertEqual(agent.agentTool, "Claude Code")
+        XCTAssertEqual(agent.agentStatus, "idle")
+        let tile = try XCTUnwrap(entries.first { $0.id == tileID.rawValue })
+        XCTAssertNil(tile.agentTool)
+        XCTAssertNil(tile.agentStatus)
+    }
+
     /// Clicking a float raises it (`stackOrder`), which must not renumber
     /// floats: `zentty pane close 2` after `pane list` must hit the same pane.
     func test_pane_numbering_is_stable_when_a_float_is_raised() throws {
