@@ -308,8 +308,10 @@ struct SelectPaneCommand: ParsableCommand {
         )?.result?.discoveredPanes ?? []
 
         // A pane keeps the ZENTTY_WINDOW_ID and ZENTTY_WORKLANE_ID its shell started with when it
-        // moves, so the window and worklane default to where the calling pane is now.
-        let caller = env["ZENTTY_PANE_ID"].flatMap { paneID in panes.first { $0.id == paneID } }
+        // moves, so the window and worklane default to where the calling pane is now. When another
+        // pane has the same ID, only the environment tells them apart.
+        let callers = panes.filter { $0.id == env["ZENTTY_PANE_ID"] }
+        let caller = callers.count == 1 ? callers.first : nil
         let windowID = target.windowID ?? caller?.windowID ?? env["ZENTTY_WINDOW_ID"]
         var candidates = panes.filter { pane in windowID.map { pane.windowID == $0 } ?? true }
         if target.paneIndex != nil || target.worklaneID != nil {

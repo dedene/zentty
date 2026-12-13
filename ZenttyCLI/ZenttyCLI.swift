@@ -699,9 +699,11 @@ struct PaneListCommand: ParsableCommand {
             return
         }
         // A pane keeps the ZENTTY_WINDOW_ID and ZENTTY_WORKLANE_ID its shell started with when it
-        // moves, so list every pane and keep the worklane this pane is in now.
+        // moves, so list every pane and keep the worklane this pane is in now. When another pane
+        // has the same ID, only the environment tells them apart.
         try renderPanes(arguments: filters.arguments(), json: json) { panes in
-            let caller = panes.first { $0.id == environment["ZENTTY_PANE_ID"] }
+            let callers = panes.filter { $0.id == environment["ZENTTY_PANE_ID"] }
+            let caller = callers.count == 1 ? callers.first : nil
             let windowID = caller?.windowID ?? environment["ZENTTY_WINDOW_ID"]
             let worklaneID = caller?.worklaneID ?? environmentWorklaneID
             return panes.filter { pane in
