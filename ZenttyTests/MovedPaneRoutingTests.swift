@@ -87,6 +87,23 @@ final class MovedPaneRoutingTests: XCTestCase {
         XCTAssertEqual(one.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_a")).count, 0)
     }
 
+    func test_server_set_from_a_pane_that_did_not_move_registers_in_its_own_worklane() throws {
+        let (one, _) = try makeWindows()
+        let b1 = environment(of: "b1", in: one, worklane: "wl_b")
+
+        let answer = try send(ServerIPCCommand.makeRequest(
+            command: .set(rawURL: "http://localhost:5173", pid: nil, json: true),
+            environment: b1
+        ))
+
+        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
+        XCTAssertEqual(
+            one.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_b")).map(\.paneID),
+            [PaneID("b1")]
+        )
+        XCTAssertEqual(one.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_a")).count, 0)
+    }
+
     // MARK: - Pane selectors
 
     func test_pane_index_from_a_moved_pane_counts_in_the_worklane_it_is_in_now() throws {
@@ -164,6 +181,8 @@ final class MovedPaneRoutingTests: XCTestCase {
              ["--window-id", two.windowIDForTesting.rawValue, "--pane-id", "a1"], a2),
             ("an environment naming the other pane with the moved pane's token",
              ["--window-id", one.windowIDForTesting.rawValue, "--pane-id", "a2"], forged),
+            ("the moved pane's token for the pane next to it in its new worklane",
+             ["--pane-index", "1"], a1),
         ]
         for (description, arguments, environment) in requests {
             let answer = try send(pane: .focus, arguments, environment: environment)
