@@ -198,6 +198,76 @@ final class MovedPaneRoutingTests: XCTestCase {
         XCTAssertEqual(focus(in: two), ["wl_y", "y1"], "the refused requests changed nothing")
     }
 
+    // MARK: - A pane ID two panes share
+
+    func test_a_pane_token_is_refused_for_a_pane_in_another_window_with_the_same_id() throws {
+        let (one, two) = try restoreWindowsSharingAPaneID()
+        let own = environment(of: "dup", in: one, worklane: "wl_a")
+
+        let answer = try send(pane: .focus, ["--window-id", "wd_two", "--pane-id", "dup"], environment: own)
+
+        XCTAssertEqual(answer.error?.code, "invalid_pane_token")
+        XCTAssertEqual(focus(in: two), ["wl_y", "y1"], "the refused request changed nothing")
+    }
+
+    func test_a_pane_token_is_refused_for_a_pane_in_another_worklane_with_the_same_id() throws {
+        let (one, _) = try restoreWindowsSharingAPaneID()
+        let own = environment(of: "dup", in: one, worklane: "wl_a")
+
+        let answer = try send(pane: .focus, ["--worklane-id", "wl_copy", "--pane-id", "dup"], environment: own)
+
+        XCTAssertEqual(answer.error?.code, "invalid_pane_token")
+        XCTAssertEqual(focus(in: one), ["wl_b", "b1"], "the refused request changed nothing")
+    }
+
+    func test_pane_index_from_a_pane_whose_id_repeats_counts_in_the_worklane_its_environment_names() throws {
+        let (one, two) = try restoreWindowsSharingAPaneID()
+        let own = environment(of: "dup", in: one, worklane: "wl_a")
+
+        let answer = try send(
+            pane: .focus,
+            ["--pane-index", "2", "--pane-token", token(for: "a2", in: one, worklane: "wl_a")],
+            environment: own
+        )
+
+        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
+        XCTAssertEqual(focus(in: one), ["wl_a", "a2"])
+        XCTAssertEqual(focus(in: two), ["wl_y", "y1"])
+    }
+
+    func test_server_set_from_a_pane_whose_id_repeats_registers_in_the_worklane_its_environment_names() throws {
+        let (one, two) = try restoreWindowsSharingAPaneID()
+        let copy = environment(of: "dup", in: one, worklane: "wl_copy")
+
+        let answer = try send(ServerIPCCommand.makeRequest(
+            command: .set(rawURL: "http://localhost:5173", pid: nil, json: true),
+            environment: copy
+        ))
+
+        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
+        XCTAssertEqual(
+            one.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_copy")).map(\.paneID),
+            [PaneID("dup")]
+        )
+        XCTAssertEqual(one.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_a")).count, 0)
+        XCTAssertEqual(two.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_x")).count, 0)
+    }
+
+    func test_tmux_from_a_moved_pane_whose_id_repeats_stays_in_the_window_its_environment_names() throws {
+        let windows = try restoreWindows([
+            ("wd_one", "wl_a", [("wl_a", ["dup", "a2"])]),
+            ("wd_two", "wl_y", [("wl_y", ["y1"])]),
+            ("wd_three", "wl_z", [("wl_z", ["dup"])]),
+        ])
+        let old = environment(of: "dup", in: windows[0], worklane: "wl_a")
+        move("dup", from: windows[0], to: windows[1], worklane: "wl_y")
+
+        let answer = try send(tmux: "list-windows", ["-F", "#{window_name}"], environment: old)
+
+        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
+        XCTAssertEqual(answer.result?.stdout, "wl_a\n", "two panes are named dup, so the shim can't follow the caller")
+    }
+
     // MARK: - Fixture
 
     /// Window one: wl_a (a1, a2), wl_b (b1), wl_c (c1). Window two: wl_x (x1), wl_y (y1).
@@ -238,6 +308,92 @@ final class MovedPaneRoutingTests: XCTestCase {
         settle("worklanes replaced")
         try startServer()
         return (controllers[0], controllers[1])
+    }
+
+    /// Window wd_one: wl_a (dup, a2), wl_b (b1, active), wl_copy (dup).
+    /// Window wd_two: wl_x (dup, x1), wl_y (y1, active).
+    private func restoreWindowsSharingAPaneID() throws -> (one: MainWindowController, two: MainWindowController) {
+        let windows = try restoreWindows([
+            ("wd_one", "wl_b", [("wl_a", ["dup", "a2"]), ("wl_b", ["b1"]), ("wl_copy", ["dup"])]),
+            ("wd_two", "wl_y", [("wl_x", ["dup", "x1"]), ("wl_y", ["y1"])]),
+        ])
+        return (windows[0], windows[1])
+    }
+
+    /// Launches from a saved session. Two live panes only share a pane ID when a session file
+    /// repeats one, which restore takes as it is. Each window is (window, active worklane,
+    /// worklanes with their panes); every pane gets its own column.
+    private func restoreWindows(
+        _ layout: [(String, String, [(String, [String])])]
+    ) throws -> [MainWindowController] {
+        NSApp.mainMenu = nil
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZenttyTests.MovedPaneRouting.\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let defaultsName = "ZenttyTests.MovedPaneRouting.\(UUID().uuidString)"
+        let frameDefaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        addTeardownBlock {
+            UserDefaults(suiteName: defaultsName)?.removePersistentDomain(forName: defaultsName)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let store = SessionRestoreStore(
+            snapshotURL: directory.appendingPathComponent("restore-snapshot.json"),
+            lifecycleURL: directory.appendingPathComponent("restore-lifecycle.json")
+        )
+        try store.saveSnapshot(SessionRestoreEnvelope(workspace: WorkspaceRecipe(
+            windows: layout.map { windowID, activeWorklaneID, worklanes in
+                WorkspaceRecipe.Window(
+                    id: windowID,
+                    worklanes: worklanes.map { worklaneID, paneIDs in
+                        WorkspaceRecipe.Worklane(
+                            id: worklaneID,
+                            title: worklaneID,
+                            nextPaneNumber: paneIDs.count + 1,
+                            focusedColumnID: "col_\(worklaneID)_\(paneIDs[0])",
+                            columns: paneIDs.map { paneID in
+                                WorkspaceRecipe.Column(
+                                    id: "col_\(worklaneID)_\(paneID)",
+                                    width: 800,
+                                    focusedPaneID: paneID,
+                                    lastFocusedPaneID: paneID,
+                                    paneHeights: [1],
+                                    panes: [WorkspaceRecipe.Pane(id: paneID, titleSeed: paneID, workingDirectory: nil)]
+                                )
+                            },
+                            color: nil,
+                            bookmarkOriginID: nil
+                        )
+                    },
+                    activeWorklaneID: activeWorklaneID
+                )
+            },
+            activeWindowID: layout.first?.0
+        )))
+
+        let delegate = AppDelegate(
+            runtimeRegistryFactory: { PaneRuntimeRegistry(adapterFactory: { _ in MockTerminalAdapter() }) },
+            configStore: AppConfigStore(fileURL: directory.appendingPathComponent("config.toml")),
+            sessionRestoreStore: store,
+            sessionRestoreEnabled: true,
+            windowFrameDefaults: frameDefaults
+        )
+        self.delegate = delegate
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        settle("session restored")
+
+        let controllers = try layout.map { windowID, _, _ in
+            try XCTUnwrap(
+                delegate.windowControllersForTesting.first { $0.windowIDForTesting.rawValue == windowID },
+                "restored \(windowID)"
+            )
+        }
+        for controller in controllers {
+            // Closing the last window quits the app; the test host must survive tearDown.
+            controller.requestApplicationTermination = {}
+        }
+        try startServer()
+        return controllers
     }
 
     /// Moves a pane the way the pane menu's "Move to Worklane" item does.
