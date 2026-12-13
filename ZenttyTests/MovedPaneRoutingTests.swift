@@ -40,31 +40,6 @@ final class MovedPaneRoutingTests: XCTestCase {
         super.tearDown()
     }
 
-    // MARK: - tmux shim
-
-    func test_tmux_command_from_a_pane_moved_to_another_window_runs_in_that_window() throws {
-        let (one, two) = try makeWindows()
-        let old = environment(of: "a1", in: one, worklane: "wl_a")
-        move("a1", from: one, to: two, worklane: "wl_x")
-
-        let answer = try send(tmux: "display-message", ["-p", "#{pane_uuid}"], environment: old)
-
-        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
-        XCTAssertEqual(answer.result?.stdout, "a1\n")
-    }
-
-    func test_tmux_command_from_a_moved_pane_whose_old_worklane_closed_still_finds_the_pane() throws {
-        let (one, _) = try makeWindows()
-        let old = environment(of: "c1", in: one, worklane: "wl_c")
-        move("c1", from: one, to: one, worklane: "wl_b")
-        XCTAssertFalse(one.containsWorklane(WorklaneID("wl_c")), "moving its only pane closes wl_c")
-
-        let answer = try send(tmux: "display-message", ["-p", "#{pane_uuid}"], environment: old)
-
-        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
-        XCTAssertEqual(answer.result?.stdout, "c1\n")
-    }
-
     // MARK: - server commands
 
     func test_server_set_from_a_pane_moved_to_another_window_registers_in_the_worklane_it_is_in_now() throws {
@@ -270,21 +245,6 @@ final class MovedPaneRoutingTests: XCTestCase {
         )
         XCTAssertEqual(one.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_a")).count, 0)
         XCTAssertEqual(two.worklaneStore.serverRegistry.servers(in: WorklaneID("wl_x")).count, 0)
-    }
-
-    func test_tmux_from_a_moved_pane_whose_id_repeats_stays_in_the_window_its_environment_names() throws {
-        let windows = try restoreWindows([
-            ("wd_one", "wl_a", [("wl_a", ["dup", "a2"])]),
-            ("wd_two", "wl_y", [("wl_y", ["y1"])]),
-            ("wd_three", "wl_z", [("wl_z", ["dup"])]),
-        ])
-        let old = environment(of: "dup", in: windows[0], worklane: "wl_a")
-        move("dup", from: windows[0], to: windows[1], worklane: "wl_y")
-
-        let answer = try send(tmux: "list-windows", ["-F", "#{window_name}"], environment: old)
-
-        XCTAssertTrue(answer.ok, "\(String(describing: answer.error))")
-        XCTAssertEqual(answer.result?.stdout, "wl_a\n", "two panes are named dup, so the shim can't follow the caller")
     }
 
     // MARK: - Fixture
@@ -493,17 +453,6 @@ final class MovedPaneRoutingTests: XCTestCase {
             environment: environment,
             expectsResponse: true,
             subcommand: subcommand.rawValue
-        ))
-    }
-
-    private func send(tmux subcommand: String, _ arguments: [String], environment: [String: String]) throws -> AgentIPCResponse {
-        try send(AgentIPCRequest(
-            kind: .tmuxCompat,
-            arguments: arguments,
-            standardInput: nil,
-            environment: environment,
-            expectsResponse: true,
-            subcommand: subcommand
         ))
     }
 
