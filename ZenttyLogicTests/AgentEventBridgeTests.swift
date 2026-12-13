@@ -796,6 +796,44 @@ final class AgentEventBridgeTests: XCTestCase {
         XCTAssertEqual(try store.taskProgress(sessionID: "cursor-session"), PaneAgentTaskProgress(doneCount: 1, totalCount: 3))
     }
 
+    func test_default_task_stores_resolve_away_from_application_support_under_xctest() throws {
+        let fileManager = FileManager.default
+        let temporary = fileManager.temporaryDirectory.standardizedFileURL.path
+        let appSupport = try XCTUnwrap(fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+            .appendingPathComponent("Zentty", isDirectory: true)
+        let underTests = ["XCTestConfigurationFilePath": "/x/config.xctestconfiguration"]
+
+        let stores: [(file: String, overrideKey: String, inProcess: URL, make: ([String: String]) -> URL)] = [
+            ("droid-task-sessions.json", "ZENTTY_DROID_TASK_STATE_PATH",
+             DroidTaskStore().stateURL, { DroidTaskStore(environment: $0).stateURL }),
+            ("small-harness-task-sessions.json", "ZENTTY_SMALL_HARNESS_TASK_STATE_PATH",
+             DroidTaskStore.smallHarness().stateURL, { DroidTaskStore.smallHarness(environment: $0).stateURL }),
+            ("cursor-task-sessions.json", "ZENTTY_CURSOR_TASK_STATE_PATH",
+             CursorTaskStore().stateURL, { CursorTaskStore(environment: $0).stateURL }),
+        ]
+        for store in stores {
+            let production = appSupport.appendingPathComponent(store.file, isDirectory: false).standardizedFileURL
+
+            let scratch = store.make(underTests)
+            XCTAssertEqual(scratch.lastPathComponent, store.file)
+            XCTAssertTrue(scratch.standardizedFileURL.path.hasPrefix(temporary), "\(scratch.path)")
+            XCTAssertTrue(scratch.path.contains("zentty-tests-\(ProcessInfo.processInfo.processIdentifier)"), "\(scratch.path)")
+
+            XCTAssertEqual(store.make([:]).standardizedFileURL, production)
+
+            let overridden = underTests.merging([store.overrideKey: "/custom/state.json"]) { _, new in new }
+            XCTAssertEqual(store.make(overridden).path, "/custom/state.json", "the explicit override still wins")
+
+            // The real test process must not land on the production file. This
+            // compares paths only, so an explicit override also passes.
+            XCTAssertNotEqual(
+                store.inProcess.standardizedFileURL,
+                production,
+                "the default \(store.file) must not be the production file under XCTest"
+            )
+        }
+    }
+
     // MARK: - session.start
 
     func test_session_start_produces_pid_and_lifecycle_payloads() throws {

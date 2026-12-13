@@ -76,9 +76,22 @@ struct TmuxCompatStore: Codable, Equatable {
 enum TmuxCompatStoreIO {
     private static let lock = NSLock()
 
-    static func defaultFileURL(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
-        ZenttyBuildFlavor.current.stateDirectoryURL(homeDirectoryURL: home)
-            .appendingPathComponent("tmux-compat-store.json", isDirectory: false)
+    static func defaultFileURL(
+        home: URL? = nil,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL {
+        // Under XCTest the default store must never be the real file: every
+        // `WorklaneStore` loads it on init and rewrites it when it prunes
+        // anchors. An explicit `home` keeps its exact path.
+        let directory: URL
+        if home == nil, let scratch = ZenttyBuildFlavor.xctestStateDirectoryURL(environment: environment) {
+            directory = scratch
+        } else {
+            directory = ZenttyBuildFlavor.current.stateDirectoryURL(
+                homeDirectoryURL: home ?? FileManager.default.homeDirectoryForCurrentUser
+            )
+        }
+        return directory.appendingPathComponent("tmux-compat-store.json", isDirectory: false)
     }
 
     static func load(from fileURL: URL = defaultFileURL()) -> TmuxCompatStore {

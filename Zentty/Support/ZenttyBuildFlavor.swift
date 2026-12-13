@@ -105,4 +105,22 @@ enum ZenttyBuildFlavor: String, Equatable, Sendable {
             .appendingPathComponent("Application Support", isDirectory: true)
             .appendingPathComponent(libraryFolderName, isDirectory: true)
     }
+
+    /// Scratch directory for state files while XCTest is running, nil otherwise.
+    /// Stores whose default path is under `stateDirectoryURL` use it so a test
+    /// that builds one without injecting a URL never touches the real files.
+    /// Same detection as `main.swift`; one directory per test process keeps
+    /// parallel runners apart.
+    static func xctestStateDirectoryURL(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        guard environment["XCTestConfigurationFilePath"] != nil else {
+            return nil
+        }
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("zentty-tests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
 }
