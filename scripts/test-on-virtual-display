@@ -260,7 +260,7 @@ verify_display_topology() {
 }
 
 registered_betterdisplay_plan() {
-  local registered_identifiers
+  local registered_identifiers query_failure
 
   if [[ -n "${ZENTTY_TEST_REGISTERED_SCREEN_COMMAND:-}" ]]; then
     "$ZENTTY_TEST_REGISTERED_SCREEN_COMMAND" "$display_name"
@@ -268,6 +268,14 @@ registered_betterdisplay_plan() {
   fi
 
   if ! registered_identifiers="$(betterdisplay_query get -type=VirtualScreen -identifiers 2>/dev/null)"; then
+    # BetterDisplay 5.3.3 answers a query that matches nothing with "Failed." on stderr and exit 1.
+    # That is what a fresh install says before its first virtual screen exists, so no screen is
+    # registered. Believe it only while BetterDisplay still answers an unfiltered query; any other
+    # failure stays unresolved so the harness never creates a duplicate.
+    query_failure="$(betterdisplay_query get -type=VirtualScreen -identifiers 2>&1 >/dev/null || true)"
+    if [[ "$query_failure" == "Failed." && -n "$(betterdisplay_query get -identifiers 2>/dev/null || true)" ]]; then
+      return 1
+    fi
     return 2
   fi
 
