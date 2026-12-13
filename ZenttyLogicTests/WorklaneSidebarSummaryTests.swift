@@ -1038,6 +1038,98 @@ final class WorklaneSidebarSummaryTests: XCTestCase {
         XCTAssertEqual(paneRow.detailText, "…/project")
     }
 
+    func test_builder_appends_agent_model_to_pane_row_detail_text() throws {
+        let paneID = PaneID("worklane-main-agent")
+        var auxiliaryState = PaneAuxiliaryState()
+        auxiliaryState.presentation = PanePresentationState(
+            cwd: "/tmp/project",
+            repoRoot: "/tmp/project",
+            branch: "main",
+            branchDisplayText: "main",
+            lookupBranch: "main",
+            identityText: "Claude Code",
+            contextText: "main · /tmp/project",
+            rememberedTitle: "Claude Code",
+            recognizedTool: .claudeCode,
+            agentModel: "claude-opus-5",
+            runtimePhase: .idle,
+            statusText: nil,
+            pullRequest: nil,
+            reviewChips: [],
+            attentionArtifactLink: nil,
+            updatedAt: Date(timeIntervalSince1970: 42),
+            isWorking: false,
+            interactionKind: nil
+        )
+
+        let worklane = WorklaneState(
+            id: WorklaneID("worklane-main"),
+            title: nil,
+            paneStripState: PaneStripState(
+                panes: [PaneState(id: paneID, title: "agent")],
+                focusedPaneID: paneID
+            ),
+            auxiliaryStateByPaneID: [paneID: auxiliaryState]
+        )
+
+        let summary = WorklaneSidebarSummaryBuilder.summary(for: worklane, isActive: true)
+        let paneRow = try XCTUnwrap(summary.paneRows.first)
+
+        XCTAssertEqual(paneRow.detailText, "…/project · opus")
+    }
+
+    func test_builder_shows_agent_model_alone_when_pane_row_has_no_other_detail() throws {
+        let paneID = PaneID("worklane-main-agent")
+        let worklane = WorklaneState(
+            id: WorklaneID("worklane-main"),
+            title: nil,
+            paneStripState: PaneStripState(
+                panes: [PaneState(id: paneID, title: "agent")],
+                focusedPaneID: paneID
+            ),
+            auxiliaryStateByPaneID: [
+                paneID: PaneAuxiliaryState(
+                    presentation: PanePresentationState(
+                        identityText: "Codex",
+                        recognizedTool: .codex,
+                        agentModel: "gpt-6-astra"
+                    )
+                )
+            ]
+        )
+
+        let summary = WorklaneSidebarSummaryBuilder.summary(for: worklane, isActive: true)
+        let paneRow = try XCTUnwrap(summary.paneRows.first)
+
+        XCTAssertEqual(paneRow.detailText, "astra")
+    }
+
+    func test_builder_appends_agent_model_to_last_ran_detail_text() throws {
+        let paneID = PaneID("worklane-main-shell")
+        let worklane = WorklaneState(
+            id: WorklaneID("worklane-main"),
+            title: nil,
+            paneStripState: PaneStripState(
+                panes: [PaneState(id: paneID, title: "shell")],
+                focusedPaneID: paneID
+            ),
+            auxiliaryStateByPaneID: [
+                paneID: PaneAuxiliaryState(
+                    presentation: PanePresentationState(
+                        cwd: NSHomeDirectory(),
+                        lastActivityTitle: "cmatrix -C cyan",
+                        agentModel: "claude-opus-5"
+                    )
+                )
+            ]
+        )
+
+        let summary = WorklaneSidebarSummaryBuilder.summary(for: worklane, isActive: false)
+        let paneRow = try XCTUnwrap(summary.paneRows.first)
+
+        XCTAssertEqual(paneRow.detailText, "Last ran: cmatrix -C cyan · opus")
+    }
+
     func test_builder_keeps_status_row_for_idle_pane_with_running_subagents() throws {
         let paneID = PaneID("worklane-main-agent")
         let subagents = PaneAgentSubagentSummary(entries: [
