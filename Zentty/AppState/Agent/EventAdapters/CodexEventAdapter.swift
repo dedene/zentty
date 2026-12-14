@@ -194,7 +194,10 @@ extension AgentEventBridge {
                 cwd: cwd,
                 transcriptPath: transcriptPath
             )]
-        case "Stop":
+        case "Stop", "Interrupt":
+            // Codex runs `Interrupt` instead of `Stop` when the user stops the
+            // turn, Esc on a command approval included. That is idle, but no
+            // "Agent ready".
             // Only the parent's turn end retires the subagent set; a sub-thread
             // reporting its own Stop must not blank the badge mid-run.
             let rootSessionID = try subagentStore.rootSessionID(key: subagentKey)
@@ -205,7 +208,7 @@ extension AgentEventBridge {
                 target: target,
                 toolName: toolName,
                 state: .idle,
-                lifecycleEvent: .turnComplete,
+                lifecycleEvent: hookEventName == "Interrupt" ? .interrupt : .turnComplete,
                 sessionID: sessionID,
                 cwd: cwd,
                 subagents: subagents,
@@ -530,6 +533,7 @@ extension AgentEventBridge {
         case "subagent-start": return "SubagentStart"
         case "subagent-stop": return "SubagentStop"
         case "stop": return "Stop"
+        case "interrupt": return "Interrupt"
         default: return nil
         }
     }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import XCTest
@@ -2776,7 +2777,7 @@ final class AgentStatusSupportTests: XCTestCase {
         XCTAssertTrue(hookConfigArguments.contains { $0.hasPrefix("hooks.SubagentStop=") && $0.contains("subagent-stop") })
         XCTAssertTrue(hookStateArgument.contains(#""/<session-flags>/config.toml:subagent_start:0:0""#))
         XCTAssertTrue(hookStateArgument.contains(#""/<session-flags>/config.toml:subagent_stop:0:0""#))
-        XCTAssertEqual(hookStateArgument.components(separatedBy: "trusted_hash=\"sha256:").count - 1, 10)
+        XCTAssertEqual(hookStateArgument.components(separatedBy: "trusted_hash=\"sha256:").count - 1, 11)
         let sourceConfig = try String(contentsOf: sourceConfigURL, encoding: .utf8)
         XCTAssertFalse(sourceConfig.contains("hooks.state"))
         XCTAssertTrue(plan.arguments.contains("features.hooks=true"))
@@ -2789,6 +2790,52 @@ final class AgentStatusSupportTests: XCTestCase {
         XCTAssertEqual(notifyArgument, #"notify=["/tmp/zentty\tbin","codex-notify"]"#)
         XCTAssertFalse(notifyArgument.contains("\t"))
         XCTAssertFalse(notifyArgument.contains(#"\/"#))
+    }
+
+    func test_agent_launch_bootstrap_declares_codex_interrupt_hook_at_codex_timeout_cap() throws {
+        // Codex caps the `Interrupt` timeout at 3 seconds and trusts a hook by
+        // the hash of the capped handler, so a larger declared timeout leaves
+        // the hook untrusted and it never runs.
+        let runtimeDirectory = try makeTemporaryDirectory(named: "agent-launch-codex-runtime-interrupt")
+        let codexHome = try makeTemporaryDirectory(named: "agent-launch-codex-home-interrupt")
+        let request = AgentIPCRequest(
+            kind: .bootstrap,
+            arguments: ["exec", "hello"],
+            standardInput: nil,
+            environment: [
+                "HOME": NSHomeDirectory(),
+                "CODEX_HOME": codexHome.path,
+                "ZENTTY_REAL_BINARY": "/usr/local/bin/codex",
+                "ZENTTY_CLI_BIN": "/tmp/zentty",
+            ],
+            expectsResponse: true,
+            tool: .codex
+        )
+
+        let plan = try AgentLaunchBootstrap.makePlan(
+            request: request,
+            target: AgentIPCTarget(
+                windowID: WindowID("window-main"),
+                worklaneID: WorklaneID("worklane-main"),
+                paneID: PaneID("pane-main")
+            ),
+            runtimeDirectoryURL: runtimeDirectory
+        )
+
+        let interruptConfig = try XCTUnwrap(plan.arguments.first { $0.hasPrefix("hooks.Interrupt=") })
+        XCTAssertTrue(interruptConfig.contains("interrupt || echo"))
+        XCTAssertTrue(interruptConfig.hasSuffix(",timeout=3}]}]"))
+        // Codex draws its idle title only after every `Interrupt` handler is
+        // done, so the window the hook holds must outlast the declared timeout.
+        let declaredTimeout = try XCTUnwrap(
+            interruptConfig.split(separator: "=").last.flatMap { TimeInterval($0.prefix(while: \.isNumber)) }
+        )
+        XCTAssertGreaterThan(CodexToolStatusResolver.interruptHookSuppressionWindow, declaredTimeout + 1)
+        // The identity Codex hashes: sorted compact JSON of the capped handler.
+        let codexIdentity = #"{"event_name":"interrupt","hooks":[{"async":false,"command":"\"/tmp/zentty\" ipc agent-event --adapter=codex interrupt || echo '{}'","timeout":3,"type":"command"}]}"#
+        let expectedHash = SHA256.hash(data: Data(codexIdentity.utf8)).map { String(format: "%02x", $0) }.joined()
+        let hookStateArgument = try XCTUnwrap(plan.arguments.first { $0.hasPrefix("hooks.state=") })
+        XCTAssertTrue(hookStateArgument.contains(#""/<session-flags>/config.toml:interrupt:0:0"={trusted_hash="sha256:\#(expectedHash)"}"#))
     }
 
     func test_agent_launch_bootstrap_unsets_nested_zentty_codex_home() throws {
@@ -10833,6 +10880,418 @@ final class AgentStatusSupportTests: XCTestCase {
         let presentation = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID]?.presentation)
         XCTAssertEqual(presentation.runtimePhase, .needsInput)
         XCTAssertEqual(presentation.statusText, "Needs input")
+    }
+
+    func test_codex_interrupt_hook_after_approval_returns_to_idle_without_agent_ready() throws {
+        // Esc on a Codex command approval interrupts the turn. Codex runs
+        // `Interrupt` while the title may still read "Action Required", then
+        // shows its idle title. The pane goes to Idle, and an interrupt is no
+        // "Agent ready".
+        let store = WorklaneStore(readyStatusDebounceInterval: 0)
+        let paneID = try XCTUnwrap(store.activeWorklane?.paneStripState.focusedPaneID)
+        let worklaneID = try XCTUnwrap(store.activeWorklane?.id)
+        let cwd = "/tmp/codex-approval-interrupt"
+        let sessionID = "session-approval-interrupt"
+        store.knownNonRepositoryPaths.insert(cwd)
+
+        store.applyAgentStatusPayload(AgentStatusPayload(
+            worklaneID: worklaneID,
+            paneID: paneID,
+            state: .running,
+            origin: .explicitHook,
+            toolName: "Codex",
+            text: nil,
+            lifecycleEvent: .toolActivity,
+            confidence: .explicit,
+            sessionID: sessionID,
+            artifactKind: nil,
+            artifactLabel: nil,
+            artifactURL: nil
+        ))
+        store.applyAgentStatusPayload(AgentStatusPayload(
+            worklaneID: worklaneID,
+            paneID: paneID,
+            state: .needsInput,
+            origin: .explicitHook,
+            toolName: "Codex",
+            text: "Codex needs your approval",
+            interactionKind: .approval,
+            confidence: .explicit,
+            sessionID: sessionID,
+            artifactKind: nil,
+            artifactLabel: nil,
+            artifactURL: nil
+        ))
+        store.updateMetadata(
+            paneID: paneID,
+            metadata: TerminalMetadata(
+                title: "[ ! ] Action Required | codex-approval",
+                currentWorkingDirectory: cwd,
+                processName: "codex",
+                gitBranch: "main"
+            )
+        )
+        XCTAssertEqual(store.activeWorklane?.auxiliaryStateByPaneID[paneID]?.agentStatus?.state, .needsInput)
+        XCTAssertEqual(store.activeWorklane?.auxiliaryStateByPaneID[paneID]?.agentStatus?.interactionKind, .approval)
+
+        store.applyAgentStatusPayload(AgentStatusPayload(
+            worklaneID: worklaneID,
+            paneID: paneID,
+            state: .idle,
+            origin: .explicitHook,
+            toolName: "Codex",
+            text: nil,
+            lifecycleEvent: .interrupt,
+            confidence: .explicit,
+            sessionID: sessionID,
+            artifactKind: nil,
+            artifactLabel: nil,
+            artifactURL: nil
+        ))
+        try assertCodexIdleWithoutAgentReady(store, paneID: paneID)
+
+        store.updateMetadata(
+            paneID: paneID,
+            metadata: TerminalMetadata(
+                title: "Ready | codex-approval",
+                currentWorkingDirectory: cwd,
+                processName: "codex",
+                gitBranch: "main"
+            )
+        )
+        try assertCodexIdleWithoutAgentReady(store, paneID: paneID)
+    }
+
+    func test_codex_interrupt_hook_mid_turn_returns_to_idle_without_agent_ready() throws {
+        // Esc while Codex works: `Interrupt` lands before the idle title.
+        let store = WorklaneStore(readyStatusDebounceInterval: 0)
+        let paneID = try XCTUnwrap(store.activeWorklane?.paneStripState.focusedPaneID)
+        let worklaneID = try XCTUnwrap(store.activeWorklane?.id)
+        let cwd = "/tmp/codex-turn-interrupt"
+        let sessionID = "session-turn-interrupt"
+        store.knownNonRepositoryPaths.insert(cwd)
+
+        store.applyAgentStatusPayload(AgentStatusPayload(
+            worklaneID: worklaneID,
+            paneID: paneID,
+            state: .running,
+            origin: .explicitHook,
+            toolName: "Codex",
+            text: nil,
+            lifecycleEvent: .toolActivity,
+            confidence: .explicit,
+            sessionID: sessionID,
+            artifactKind: nil,
+            artifactLabel: nil,
+            artifactURL: nil
+        ))
+        store.updateMetadata(
+            paneID: paneID,
+            metadata: TerminalMetadata(
+                title: "Working ⠋ codex-turn",
+                currentWorkingDirectory: cwd,
+                processName: "codex",
+                gitBranch: "main"
+            )
+        )
+        XCTAssertEqual(store.activeWorklane?.auxiliaryStateByPaneID[paneID]?.presentation.runtimePhase, .running)
+
+        store.applyAgentStatusPayload(AgentStatusPayload(
+            worklaneID: worklaneID,
+            paneID: paneID,
+            state: .idle,
+            origin: .explicitHook,
+            toolName: "Codex",
+            text: nil,
+            lifecycleEvent: .interrupt,
+            confidence: .explicit,
+            sessionID: sessionID,
+            artifactKind: nil,
+            artifactLabel: nil,
+            artifactURL: nil
+        ))
+        try assertCodexIdleWithoutAgentReady(store, paneID: paneID)
+
+        store.updateMetadata(
+            paneID: paneID,
+            metadata: TerminalMetadata(
+                title: "Ready | codex-turn",
+                currentWorkingDirectory: cwd,
+                processName: "codex",
+                gitBranch: "main"
+            )
+        )
+        try assertCodexIdleWithoutAgentReady(store, paneID: paneID)
+    }
+
+    func test_codex_interrupt_hook_in_any_order_with_title_frames_ends_idle_without_agent_ready() throws {
+        // The hook and Codex's title reach Zentty separately, and Codex keeps
+        // drawing the stopped turn (the spinner, the approval blink) until it
+        // handles the abort. In every order the turn ends idle with no
+        // "Agent ready".
+        let working = CodexTurnStep.title("Working ⠙ codex-order")
+        let laterWorking = CodexTurnStep.title("Working ⠹ codex-order")
+        let actionRequiredBlink = CodexTurnStep.title("[ . ] Action Required | codex-order")
+        let actionRequired = CodexTurnStep.title("[ ! ] Action Required | codex-order")
+        let ready = CodexTurnStep.title("Ready | codex-order")
+        let orderings: [(name: String, waitingForApproval: Bool, steps: [CodexTurnStep])] = [
+            ("mid-turn: hook, ready", false, [.interruptHook, ready]),
+            ("mid-turn: hook, working, ready", false, [.interruptHook, working, ready]),
+            ("mid-turn: working, hook, working, ready", false, [working, .interruptHook, laterWorking, ready]),
+            ("mid-turn: ready, hook", false, [ready, .interruptHook]),
+            ("approval: hook, ready", true, [.interruptHook, ready]),
+            ("approval: hook, action required, ready", true, [.interruptHook, actionRequiredBlink, ready]),
+            ("approval: action required, hook, action required, ready", true, [actionRequiredBlink, .interruptHook, actionRequired, ready]),
+            ("approval: hook, working, ready", true, [.interruptHook, working, ready]),
+            ("approval: ready, hook", true, [ready, .interruptHook]),
+        ]
+
+        for ordering in orderings {
+            let (store, paneID) = try startCodexTurn(waitingForApproval: ordering.waitingForApproval)
+            for step in ordering.steps {
+                applyCodexTurnStep(step, store: store, paneID: paneID)
+            }
+
+            let auxiliaryState = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID], ordering.name)
+            XCTAssertEqual(auxiliaryState.agentStatus?.state, .idle, ordering.name)
+            XCTAssertEqual(auxiliaryState.presentation.runtimePhase, .idle, ordering.name)
+            XCTAssertFalse(auxiliaryState.raw.wantsReadyStatus, ordering.name)
+            XCTAssertFalse(auxiliaryState.raw.showsReadyStatus, ordering.name)
+            XCTAssertNotEqual(auxiliaryState.presentation.statusText, "Agent ready", ordering.name)
+        }
+    }
+
+    func test_codex_stop_hook_next_to_an_interrupt_hook_raises_no_agent_ready() throws {
+        // Codex runs `Stop` or `Interrupt` for a turn, not both. If both ever
+        // reach the pane, in either order, the turn still ends without
+        // "Agent ready".
+        let stop = CodexTurnStep.hook(.idle, .turnComplete)
+        let ready = CodexTurnStep.title("Ready | codex-order")
+        let orderings: [(name: String, waitingForApproval: Bool, steps: [CodexTurnStep])] = [
+            ("mid-turn: hook, stop, ready", false, [.interruptHook, stop, ready]),
+            ("mid-turn: stop, hook, ready", false, [stop, .interruptHook, ready]),
+            ("approval: hook, stop, ready", true, [.interruptHook, stop, ready]),
+            ("approval: stop, hook, ready", true, [stop, .interruptHook, ready]),
+        ]
+
+        for ordering in orderings {
+            let (store, paneID) = try startCodexTurn(waitingForApproval: ordering.waitingForApproval)
+            for step in ordering.steps {
+                applyCodexTurnStep(step, store: store, paneID: paneID)
+            }
+
+            let auxiliaryState = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID], ordering.name)
+            XCTAssertNotEqual(auxiliaryState.agentStatus?.state, .running, ordering.name)
+            XCTAssertNotEqual(auxiliaryState.agentStatus?.state, .needsInput, ordering.name)
+            XCTAssertEqual(auxiliaryState.presentation.runtimePhase, .idle, ordering.name)
+            XCTAssertFalse(auxiliaryState.raw.wantsReadyStatus, ordering.name)
+            XCTAssertFalse(auxiliaryState.raw.showsReadyStatus, ordering.name)
+            XCTAssertNotEqual(auxiliaryState.presentation.statusText, "Agent ready", ordering.name)
+        }
+    }
+
+    func test_codex_turn_after_an_interrupt_hook_still_completes_with_agent_ready() throws {
+        let (store, paneID) = try startCodexTurn(waitingForApproval: false)
+        for step: CodexTurnStep in [
+            .interruptHook,
+            .title("Ready | codex-order"),
+            .hook(.running, .toolActivity),
+            .title("Working ⠋ codex-order"),
+            .hook(.idle, .turnComplete),
+            .title("Ready | codex-order"),
+        ] {
+            applyCodexTurnStep(step, store: store, paneID: paneID)
+        }
+
+        let auxiliaryState = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID])
+        XCTAssertTrue(auxiliaryState.raw.showsReadyStatus)
+        XCTAssertEqual(auxiliaryState.presentation.statusText, "Agent ready")
+    }
+
+    func test_codex_keyboard_interrupt_next_to_the_interrupt_hook_ends_idle_and_next_turn_gets_agent_ready() throws {
+        // Ctrl-C in the pane reaches Zentty as a keyboard interrupt, and Codex
+        // then sends `Interrupt` for the turn it stopped. Either may land
+        // first. The turn ends without "Agent ready", and the next one still
+        // gets it.
+        let working = CodexTurnStep.title("Working ⠙ codex-order")
+        let actionRequiredBlink = CodexTurnStep.title("[ . ] Action Required | codex-order")
+        let ready = CodexTurnStep.title("Ready | codex-order")
+        let orderings: [(name: String, waitingForApproval: Bool, steps: [CodexTurnStep])] = [
+            ("mid-turn: keyboard, hook, ready", false, [.keyboardInterrupt, .interruptHook, ready]),
+            ("mid-turn: hook, keyboard, ready", false, [.interruptHook, .keyboardInterrupt, ready]),
+            ("mid-turn: keyboard, hook, working, ready", false, [.keyboardInterrupt, .interruptHook, working, ready]),
+            ("mid-turn: keyboard, working, hook, ready", false, [.keyboardInterrupt, working, .interruptHook, ready]),
+            // The turn finishes as the key lands, so Codex sends `Stop`.
+            ("mid-turn: keyboard, stop, ready", false, [.keyboardInterrupt, .hook(.idle, .turnComplete), ready]),
+            ("approval: keyboard, hook, ready", true, [.keyboardInterrupt, .interruptHook, ready]),
+            ("approval: keyboard, hook, action required, ready", true, [.keyboardInterrupt, .interruptHook, actionRequiredBlink, ready]),
+        ]
+        let nextTurn: [CodexTurnStep] = [
+            .hook(.running, .toolActivity),
+            .title("Working ⠋ codex-order"),
+            .hook(.idle, .turnComplete),
+            ready,
+        ]
+
+        for ordering in orderings {
+            let (store, paneID) = try startCodexTurn(waitingForApproval: ordering.waitingForApproval)
+            for step in ordering.steps {
+                applyCodexTurnStep(step, store: store, paneID: paneID)
+            }
+
+            // Ctrl-C drops the Codex status, so the pane is idle by its
+            // presentation, with or without an idle agent status.
+            let interrupted = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID], ordering.name)
+            XCTAssertNotEqual(interrupted.agentStatus?.state, .running, ordering.name)
+            XCTAssertNotEqual(interrupted.agentStatus?.state, .needsInput, ordering.name)
+            XCTAssertEqual(interrupted.presentation.runtimePhase, .idle, ordering.name)
+            XCTAssertFalse(interrupted.raw.wantsReadyStatus, ordering.name)
+            XCTAssertFalse(interrupted.raw.showsReadyStatus, ordering.name)
+            XCTAssertNotEqual(interrupted.presentation.statusText, "Agent ready", ordering.name)
+
+            for step in nextTurn {
+                applyCodexTurnStep(step, store: store, paneID: paneID)
+            }
+            let completed = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID], ordering.name)
+            XCTAssertTrue(completed.raw.showsReadyStatus, ordering.name)
+            XCTAssertEqual(completed.presentation.statusText, "Agent ready", ordering.name)
+        }
+    }
+
+    func test_codex_idle_title_after_slow_interrupt_handlers_raises_no_agent_ready() throws {
+        // Codex runs every `Interrupt` handler, each capped at 3 seconds, and
+        // draws its idle title only when all of them are done. With a slow
+        // handler of the user's next to ours, the stopped turn's frames keep
+        // coming and the idle title lands about 3 seconds after our hook.
+        let ready = CodexTurnStep.title("Ready | codex-order")
+        let orderings: [(name: String, waitingForApproval: Bool, steps: [CodexTurnStep])] = [
+            ("mid-turn: hook, working, handlers, working, ready", false, [
+                .interruptHook, .title("Working ⠙ codex-order"),
+                .interruptHandlersRanToTheirCap, .title("Working ⠹ codex-order"), ready,
+            ]),
+            ("approval: hook, action required, handlers, action required, ready", true, [
+                .interruptHook, .title("[ . ] Action Required | codex-order"),
+                .interruptHandlersRanToTheirCap, .title("[ ! ] Action Required | codex-order"), ready,
+            ]),
+            ("mid-turn: keyboard, hook, working, handlers, working, ready", false, [
+                .keyboardInterrupt, .interruptHook, .title("Working ⠙ codex-order"),
+                .interruptHandlersRanToTheirCap, .title("Working ⠹ codex-order"), ready,
+            ]),
+        ]
+
+        for ordering in orderings {
+            let (store, paneID) = try startCodexTurn(waitingForApproval: ordering.waitingForApproval)
+            for step in ordering.steps {
+                applyCodexTurnStep(step, store: store, paneID: paneID)
+            }
+
+            let auxiliaryState = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID], ordering.name)
+            XCTAssertNotEqual(auxiliaryState.agentStatus?.state, .running, ordering.name)
+            XCTAssertNotEqual(auxiliaryState.agentStatus?.state, .needsInput, ordering.name)
+            XCTAssertEqual(auxiliaryState.presentation.runtimePhase, .idle, ordering.name)
+            XCTAssertFalse(auxiliaryState.raw.wantsReadyStatus, ordering.name)
+            XCTAssertFalse(auxiliaryState.raw.showsReadyStatus, ordering.name)
+            XCTAssertNotEqual(auxiliaryState.presentation.statusText, "Agent ready", ordering.name)
+        }
+    }
+
+    private enum CodexTurnStep {
+        case hook(PaneAgentState, AgentLifecycleEvent)
+        case title(String)
+        case keyboardInterrupt
+        case interruptHandlersRanToTheirCap
+
+        static let interruptHook = CodexTurnStep.hook(.idle, .interrupt)
+    }
+
+    /// A Codex turn under way, its prompt submitted, the spinner on screen,
+    /// and optionally an approval waiting.
+    private func startCodexTurn(waitingForApproval: Bool) throws -> (WorklaneStore, PaneID) {
+        let store = WorklaneStore(readyStatusDebounceInterval: 0)
+        let paneID = try XCTUnwrap(store.activeWorklane?.paneStripState.focusedPaneID)
+        store.knownNonRepositoryPaths.insert("/tmp/codex-order")
+        applyCodexTurnStep(.hook(.running, .toolActivity), store: store, paneID: paneID)
+        applyCodexTurnStep(.title("Working ⠋ codex-order"), store: store, paneID: paneID)
+        if waitingForApproval {
+            store.applyAgentStatusPayload(AgentStatusPayload(
+                worklaneID: try XCTUnwrap(store.activeWorklane?.id),
+                paneID: paneID,
+                state: .needsInput,
+                origin: .explicitHook,
+                toolName: "Codex",
+                text: "Codex needs your approval",
+                interactionKind: .approval,
+                confidence: .explicit,
+                sessionID: "session-order",
+                artifactKind: nil,
+                artifactLabel: nil,
+                artifactURL: nil
+            ))
+            applyCodexTurnStep(.title("[ ! ] Action Required | codex-order"), store: store, paneID: paneID)
+        }
+        return (store, paneID)
+    }
+
+    private func applyCodexTurnStep(_ step: CodexTurnStep, store: WorklaneStore, paneID: PaneID) {
+        switch step {
+        case let .hook(state, lifecycleEvent):
+            guard let worklaneID = store.activeWorklane?.id else {
+                return XCTFail("no active worklane")
+            }
+            store.applyAgentStatusPayload(AgentStatusPayload(
+                worklaneID: worklaneID,
+                paneID: paneID,
+                state: state,
+                origin: .explicitHook,
+                toolName: "Codex",
+                text: nil,
+                lifecycleEvent: lifecycleEvent,
+                confidence: .explicit,
+                sessionID: "session-order",
+                artifactKind: nil,
+                artifactLabel: nil,
+                artifactURL: nil
+            ))
+        case let .title(title):
+            store.updateMetadata(
+                paneID: paneID,
+                metadata: TerminalMetadata(
+                    title: title,
+                    currentWorkingDirectory: "/tmp/codex-order",
+                    processName: "codex",
+                    gitBranch: "main"
+                )
+            )
+        case .keyboardInterrupt:
+            store.handleTerminalEvent(paneID: paneID, event: .userInterrupted)
+        case .interruptHandlersRanToTheirCap:
+            // The window reads the real clock, so age the window instead: by
+            // Codex's 3 second handler cap plus the time to draw the title.
+            guard var worklane = store.activeWorklane,
+                  let until = worklane.auxiliaryStateByPaneID[paneID]?.raw.codexInterruptSuppressionUntil else {
+                return XCTFail("no interrupt window to age")
+            }
+            worklane.auxiliaryStateByPaneID[paneID]?.raw.codexInterruptSuppressionUntil = until.addingTimeInterval(-3.25)
+            store.activeWorklane = worklane
+        }
+    }
+
+    /// The status is idle and nothing asks for "Agent ready". The sidebar label
+    /// and the ready notification are both built from `showsReadyStatus`.
+    /// While the interrupt window ignores Codex's title the row has no label,
+    /// as after Ctrl-C.
+    private func assertCodexIdleWithoutAgentReady(
+        _ store: WorklaneStore,
+        paneID: PaneID,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let auxiliaryState = try XCTUnwrap(store.activeWorklane?.auxiliaryStateByPaneID[paneID], file: file, line: line)
+        XCTAssertEqual(auxiliaryState.agentStatus?.state, .idle, file: file, line: line)
+        XCTAssertFalse(auxiliaryState.raw.wantsReadyStatus, file: file, line: line)
+        XCTAssertFalse(auxiliaryState.raw.showsReadyStatus, file: file, line: line)
+        XCTAssertEqual(auxiliaryState.presentation.runtimePhase, .idle, file: file, line: line)
+        XCTAssertNil(auxiliaryState.presentation.statusText, file: file, line: line)
     }
 
     func test_codex_approval_survives_passive_progress_activity_until_user_submits_input() throws {

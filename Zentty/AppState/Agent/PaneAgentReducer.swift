@@ -37,10 +37,10 @@ struct PaneAgentSessionState: Equatable, Sendable {
     /// `Notification("Claude is waiting for your input")` racing the Stop hook
     /// over the IPC bus.
     var explicitIdleSince: Date?
-    /// The title or OSC progress read this turn as interrupted. Outlives the
-    /// completion candidate so the idle it leads to stays an interrupt however
-    /// late the sweep runs; any accepted lifecycle update clears it, so a real
-    /// Stop or a resumed turn wins.
+    /// An interrupt hook, or the title or OSC progress, read this turn as
+    /// interrupted. Outlives the completion candidate so the idle it leads to
+    /// stays an interrupt however late the sweep runs; any other accepted
+    /// lifecycle update clears it, so a real Stop or a resumed turn wins.
     var interruptedTurn: Bool = false
 }
 
@@ -540,7 +540,7 @@ struct PaneAgentReducerState: Equatable, Sendable {
         session.confidence = payload.confidence ?? defaultConfidence(for: payload.origin)
         session.artifactLink = explicitArtifactLink(from: payload) ?? session.artifactLink
         session.updatedAt = now
-        session.interruptedTurn = false
+        session.interruptedTurn = payload.lifecycleEvent == .interrupt
         session.idleVisibleUntil = nil
         session.unresolvedStopVisibleUntil = nil
         mergeTaskAndSubagentData(from: payload, into: &session, now: now)
@@ -870,6 +870,7 @@ struct PaneAgentReducerState: Equatable, Sendable {
             }
             return payload.lifecycleEvent == .toolActivity
                 || payload.lifecycleEvent == .turnComplete
+                || payload.lifecycleEvent == .interrupt
                 || Self.codexNeedsInputIsWeakTerminalFallback(existingSession)
         }
 

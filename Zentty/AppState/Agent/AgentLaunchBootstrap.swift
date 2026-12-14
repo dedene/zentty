@@ -1800,6 +1800,9 @@ enum AgentLaunchBootstrap {
             CodexHookSpec(eventName: "SubagentStart", eventKey: "subagent_start", eventArgument: "subagent-start", timeout: 10),
             CodexHookSpec(eventName: "SubagentStop", eventKey: "subagent_stop", eventArgument: "subagent-stop", timeout: 10),
             CodexHookSpec(eventName: "Stop", eventKey: "stop", eventArgument: "stop", timeout: 10),
+            // Codex caps `Interrupt` at 3 seconds and trusts the capped
+            // handler's hash, so a larger timeout here would never run.
+            CodexHookSpec(eventName: "Interrupt", eventKey: "interrupt", eventArgument: "interrupt", timeout: CodexToolStatusResolver.interruptHookTimeout),
         ]
     }
 
