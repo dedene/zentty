@@ -133,6 +133,27 @@ final class WorklaneStoreLaunchTests: XCTestCase {
         }
     }
 
+    func test_openWorklane_without_activation_inserts_after_anchor_and_keeps_the_active_lane() throws {
+        let store = makeStore(activeWorklaneID: worklaneB)
+        var changes: [WorklaneChange] = []
+        store.subscribe { changes.append($0) }
+
+        let launched = store.openWorklane(
+            PaneLaunchRequest(workingDirectory: "/tmp/p", command: "claude", title: "Worker"),
+            anchorWorklaneID: worklaneA,
+            activates: false
+        )
+
+        XCTAssertEqual(store.worklanes.map(\.id), [worklaneA, launched.worklaneID, worklaneB])
+        XCTAssertEqual(store.activeWorklaneID, worklaneB)
+        XCTAssertTrue(changes.contains(.worklaneListChanged))
+        XCTAssertFalse(changes.contains(.activeWorklaneChanged))
+        let lane = try XCTUnwrap(store.worklanes.first { $0.id == launched.worklaneID })
+        XCTAssertEqual(lane.title, "Worker")
+        XCTAssertEqual(lane.paneStripState.panes.map(\.id), [launched.paneID])
+        XCTAssertEqual(lane.paneStripState.panes.first?.sessionRequest.command, "claude")
+    }
+
     // MARK: - openSplit
 
     func test_openSplit_inserts_column_right_of_target_with_command_and_no_replay() throws {

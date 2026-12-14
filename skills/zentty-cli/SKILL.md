@@ -86,6 +86,13 @@ Create grids carefully; large grids create many live panes:
 "$ZENTTY" grid 2x3 --worklane-id new -- claude
 ```
 
+Give another agent a worklane of its own. It opens next to yours without moving the user's view (`--follow` selects it), prints `worklane <id>` and `pane <id>`, and never a token; list panes with `--include-control-token` when you need to control it later:
+
+```bash
+"$ZENTTY" worklane new --title "tests" -- npm test
+"$ZENTTY" worklane new --cwd "$PWD" --json -- claude
+```
+
 ## Drive And Watch Other Panes
 
 Type into a pane, press keys, and read its screen. The destination of `send` and `send-key` must be named; to target your own pane, pass its ID. Both refuse while an agent in the target pane is mid-turn or showing an approval, decision, or sign-in prompt, because input could answer that prompt for the user. Wait for it, and pass `--force` only when the user asked you to. `send-key ... C-c` and `Escape` always go through. Empty text is an error; multi-line text is always sent as a paste.

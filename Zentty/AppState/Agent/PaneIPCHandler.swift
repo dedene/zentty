@@ -123,6 +123,7 @@ enum PaneIPCSubcommand: String {
     case notify
     case worklaneColor = "worklane-color"
     case worklaneRename = "worklane-rename"
+    case worklaneNew = "worklane-new"
     case paneRename = "pane-rename"
     case paneFork = "pane-fork"
     case theme
@@ -158,7 +159,7 @@ enum PaneIPCSubcommand: String {
         case .split, .grid, .focus, .close, .resize, .layout, .paneFork:
             return true
         case .overlayOpen, .overlayList, .overlayShow, .overlayClose, .list, .notify,
-             .worklaneColor, .worklaneRename, .paneRename, .theme, .send, .sendKey, .read,
+             .worklaneColor, .worklaneRename, .worklaneNew, .paneRename, .theme, .send, .sendKey, .read,
              .paneFloat, .paneDock, .panePip, .paneMinimize, .paneRestore,
              .floatNew, .floatList, .floatHide, .floatShow:
             return false
@@ -170,6 +171,7 @@ enum PaneIPCSubcommand: String {
     var requiresResolvedTarget: Bool {
         switch self {
         case .notify, .overlayOpen, .overlayList, .overlayShow, .overlayClose, .paneFork, .send, .sendKey, .read,
+             .worklaneNew,
              .paneFloat, .paneDock, .panePip, .paneMinimize, .paneRestore,
              .floatNew, .floatList, .floatHide, .floatShow:
             return true
@@ -581,6 +583,12 @@ enum PaneIPCHandler {
                 target: target,
                 windowController: windowController,
                 appDelegate: appDelegate
+            )
+        case .worklaneNew:
+            return try WorklaneControlIPCHandler.handle(
+                request: request,
+                target: target,
+                windowController: windowController
             )
         case .paneRename:
             return try handlePaneRename(

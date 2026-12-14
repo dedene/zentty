@@ -1441,6 +1441,40 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         try rootViewController.setFloatsHiddenFromCLI(hidden, in: worklaneID)
     }
 
+    /// `zentty worklane new`: a one-pane worklane placed per the new-worklane setting relative
+    /// to `worklaneID`, started in `workingDirectory`, else in the directory of `paneID` (the
+    /// calling pane, which must still exist). The view stays where it is unless `follow`.
+    @discardableResult
+    func openWorklaneFromCLI(
+        anchoredOn paneID: PaneID,
+        in worklaneID: WorklaneID,
+        workingDirectory: String?,
+        title: String?,
+        command: String?,
+        follow: Bool
+    ) throws -> WorklaneStore.LaunchedPane {
+        guard let anchor = worklaneStore.worklanes.first(where: { $0.id == worklaneID }),
+              anchor.containsPane(id: paneID) else {
+            throw PaneRoutingError.paneNotFound
+        }
+        if let workingDirectory, !OverlayFloatRequest.isDirectory(workingDirectory) {
+            throw WorklaneControlIPCError.invalidWorkingDirectory(workingDirectory)
+        }
+        let inherited = [
+            worklaneStore.duplicateSourceInfo(for: paneID, in: anchor)?.workingDirectory,
+            anchor.pane(id: paneID)?.sessionRequest.workingDirectory,
+        ].compactMap { $0 }.first(where: OverlayFloatRequest.isDirectory)
+        return rootViewController.paneCommands.launchInNewWorklane(
+            PaneLaunchRequest(
+                workingDirectory: workingDirectory ?? inherited ?? NSHomeDirectory(),
+                command: command,
+                title: title
+            ),
+            anchorWorklaneID: worklaneID,
+            activates: follow
+        )
+    }
+
     /// Panes among `ids` (overlays, docked or not) whose process would die
     /// unasked.
     private func runningOverlayFloats(_ ids: [PaneID]) -> [RunningQuickAction] {
