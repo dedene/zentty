@@ -340,7 +340,10 @@ enum WorklaneSidebarSummaryBuilder {
             usesCustomTitle: paneIdentity.usesCustomTitle,
             animatesLocalCodexSpinner: paneIdentity.animatesLocalCodexSpinner,
             trailingText: paneIdentity.trailingText,
-            detailText: paneIdentity.detailText,
+            detailText: paneDetailText(
+                identityDetail: paneIdentity.detailText,
+                agentModel: paneContext.presentation.agentModel
+            ),
             statusText: statusPresentation.statusText,
             statusSymbolName: statusPresentation.statusSymbolName,
             attentionState: statusPresentation.attentionState,
@@ -355,6 +358,13 @@ enum WorklaneSidebarSummaryBuilder {
             isRemotePane: paneContext.presentation.isRemotePane,
             remotePaneLabel: remotePaneLabel(for: paneContext.presentation)
         )
+    }
+
+    /// The pane row's second line: the identity detail (cwd or last activity)
+    /// followed by the short model name when the agent reports one.
+    private static func paneDetailText(identityDetail: String?, agentModel: String?) -> String? {
+        let parts = [identityDetail, agentModel.flatMap(AgentModelLabel.short(from:))].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private static func remotePaneLabel(for presentation: PanePresentationState) -> String? {
