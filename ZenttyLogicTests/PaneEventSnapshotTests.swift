@@ -238,6 +238,29 @@ final class PaneEventSnapshotTests: XCTestCase {
         XCTAssertNil(PaneEventSnapshot.attentionName(for: presentation))
     }
 
+    /// The hook said running, the presentation pipeline settled on idle (a
+    /// Claude Code title does that). Pane lists must say what the sidebar says.
+    func test_list_agent_follows_the_presentation() {
+        var presentation = PanePresentationState()
+        presentation.recognizedTool = .claudeCode
+        presentation.runtimePhase = .idle
+        let auxiliaryState = PaneAuxiliaryState(
+            agentStatus: PaneAgentStatus(
+                tool: .claudeCode,
+                state: .running,
+                text: nil,
+                artifactLink: nil,
+                updatedAt: Date()
+            ),
+            presentation: presentation
+        )
+
+        let agent = PaneEventSnapshot.listAgent(for: auxiliaryState)
+
+        XCTAssertEqual(agent.tool, "Claude Code")
+        XCTAssertEqual(agent.status, "idle")
+    }
+
     // MARK: - Helpers
 
     private func snapshot(worklanes: [(String, Worklane)], panes: [(String, Pane)]) -> PaneEventSnapshot {

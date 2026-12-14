@@ -93,6 +93,16 @@ extension PaneEventSnapshot {
         )
     }
 
+    /// The agent a pane list reports. It reads the presentation, as the
+    /// sidebar and the event stream do: the pipeline can override the raw
+    /// hook state, for example Claude Code running to idle by its title.
+    static func listAgent(for auxiliaryState: PaneAuxiliaryState?) -> (tool: String?, status: String?) {
+        guard let presentation = auxiliaryState?.presentation, let tool = presentation.recognizedTool else {
+            return (nil, nil)
+        }
+        return (tool.displayName, presentation.runtimePhase.eventName)
+    }
+
     /// The reason a pane is asking to be looked at, if any. Mirrors the
     /// sidebar attention states, minus plain `running`.
     static func attentionName(for presentation: PanePresentationState) -> String? {
