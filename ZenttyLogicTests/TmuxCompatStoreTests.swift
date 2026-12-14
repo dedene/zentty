@@ -136,4 +136,34 @@ final class TmuxCompatStoreTests: XCTestCase {
             "Saved file should record its schema version: \(raw)"
         )
     }
+
+    func test_default_file_url_resolves_away_from_application_support_under_xctest() throws {
+        let fileManager = FileManager.default
+        let temporary = fileManager.temporaryDirectory.standardizedFileURL.path
+        let scratchDirectory = "zentty-tests-\(ProcessInfo.processInfo.processIdentifier)"
+        let underTests = ["XCTestConfigurationFilePath": "/x/config.xctestconfiguration"]
+
+        let stubbed = TmuxCompatStoreIO.defaultFileURL(environment: underTests)
+        XCTAssertEqual(stubbed.lastPathComponent, "tmux-compat-store.json")
+        XCTAssertTrue(stubbed.standardizedFileURL.path.hasPrefix(temporary), "\(stubbed.path)")
+        XCTAssertTrue(stubbed.path.contains(scratchDirectory), "\(stubbed.path)")
+        XCTAssertTrue(fileManager.fileExists(atPath: stubbed.deletingLastPathComponent().path), "the per-process directory is created")
+
+        let appSupport = try XCTUnwrap(fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+            .appendingPathComponent("Zentty", isDirectory: true)
+            .appendingPathComponent("tmux-compat-store.json", isDirectory: false)
+        XCTAssertEqual(TmuxCompatStoreIO.defaultFileURL(environment: [:]).standardizedFileURL, appSupport.standardizedFileURL)
+
+        let home = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
+        XCTAssertEqual(
+            TmuxCompatStoreIO.defaultFileURL(home: home, environment: underTests).path,
+            "/Users/tester/Library/Application Support/Zentty/tmux-compat-store.json",
+            "an explicit home keeps its exact path"
+        )
+
+        // The real test process must be routed to the per-process temp file too.
+        let inProcess = TmuxCompatStoreIO.defaultFileURL()
+        XCTAssertTrue(inProcess.standardizedFileURL.path.hasPrefix(temporary), "\(inProcess.path)")
+        XCTAssertTrue(inProcess.path.contains(scratchDirectory), "\(inProcess.path)")
+    }
 }

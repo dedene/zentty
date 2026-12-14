@@ -9,7 +9,7 @@ import Foundation
 /// events when no to-do list is available. This store persists per-session
 /// counts across short-lived hook-bridge invocations.
 final class DroidTaskStore {
-    private let stateURL: URL
+    let stateURL: URL
     private let lockURL: URL
     private let fileManager: FileManager
     private let encoder = JSONEncoder()
@@ -29,10 +29,21 @@ final class DroidTaskStore {
         processInfo: ProcessInfo = .processInfo,
         fileManager: FileManager = .default
     ) {
-        let env = processInfo.environment
-        if let overridePath = env["ZENTTY_DROID_TASK_STATE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        self.init(environment: processInfo.environment, fileManager: fileManager)
+    }
+
+    convenience init(
+        environment: [String: String],
+        fileManager: FileManager = .default
+    ) {
+        if let overridePath = environment["ZENTTY_DROID_TASK_STATE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !overridePath.isEmpty {
             self.init(stateURL: URL(fileURLWithPath: NSString(string: overridePath).expandingTildeInPath), fileManager: fileManager)
+            return
+        }
+
+        if let directory = ZenttyBuildFlavor.xctestStateDirectoryURL(environment: environment, fileManager: fileManager) {
+            self.init(stateURL: directory.appendingPathComponent("droid-task-sessions.json", isDirectory: false), fileManager: fileManager)
             return
         }
 
@@ -51,11 +62,24 @@ final class DroidTaskStore {
         processInfo: ProcessInfo = .processInfo,
         fileManager: FileManager = .default
     ) -> DroidTaskStore {
-        let env = processInfo.environment
-        if let overridePath = env["ZENTTY_SMALL_HARNESS_TASK_STATE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        smallHarness(environment: processInfo.environment, fileManager: fileManager)
+    }
+
+    static func smallHarness(
+        environment: [String: String],
+        fileManager: FileManager = .default
+    ) -> DroidTaskStore {
+        if let overridePath = environment["ZENTTY_SMALL_HARNESS_TASK_STATE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !overridePath.isEmpty {
             return DroidTaskStore(
                 stateURL: URL(fileURLWithPath: NSString(string: overridePath).expandingTildeInPath),
+                fileManager: fileManager
+            )
+        }
+
+        if let directory = ZenttyBuildFlavor.xctestStateDirectoryURL(environment: environment, fileManager: fileManager) {
+            return DroidTaskStore(
+                stateURL: directory.appendingPathComponent("small-harness-task-sessions.json", isDirectory: false),
                 fileManager: fileManager
             )
         }
@@ -247,7 +271,7 @@ struct CursorTodoWriteTodo {
 }
 
 final class CursorTaskStore {
-    private let stateURL: URL
+    let stateURL: URL
     private let lockURL: URL
     private let fileManager: FileManager
     private let encoder = JSONEncoder()
@@ -267,10 +291,21 @@ final class CursorTaskStore {
         processInfo: ProcessInfo = .processInfo,
         fileManager: FileManager = .default
     ) {
-        let env = processInfo.environment
-        if let overridePath = env["ZENTTY_CURSOR_TASK_STATE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        self.init(environment: processInfo.environment, fileManager: fileManager)
+    }
+
+    convenience init(
+        environment: [String: String],
+        fileManager: FileManager = .default
+    ) {
+        if let overridePath = environment["ZENTTY_CURSOR_TASK_STATE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !overridePath.isEmpty {
             self.init(stateURL: URL(fileURLWithPath: NSString(string: overridePath).expandingTildeInPath), fileManager: fileManager)
+            return
+        }
+
+        if let directory = ZenttyBuildFlavor.xctestStateDirectoryURL(environment: environment, fileManager: fileManager) {
+            self.init(stateURL: directory.appendingPathComponent("cursor-task-sessions.json", isDirectory: false), fileManager: fileManager)
             return
         }
 
