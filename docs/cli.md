@@ -377,6 +377,28 @@ List worklanes.
 zentty worklane list [--window-id <window-id>] [--worklane-id <worklane-id>] [--include-control-token] [--json]
 ```
 
+### New
+
+Open a new worklane next to the calling pane's worklane.
+
+```bash
+zentty worklane new [--cwd <dir>] [--title <title>] [--follow] [--json] [selectors] [-- <command> ...]
+```
+
+The new worklane holds one pane. It starts in `--cwd`, or in the calling pane's directory, and sits where the new-worklane setting puts it, relative to the worklane of the pane the selectors resolve to. The view stays where it is; `--follow` selects the new worklane. A command after `--` is typed into the pane's shell, like `zentty split -- <command>`. A `--cwd` that does not exist is refused and nothing opens.
+
+Prints `worklane <id>` and `pane <id>`; `--json` prints `windowID`, `worklaneID` and `paneID`. It never prints a pane token. To control the new pane from outside, read its token with `zentty list panes --worklane-id <id> --include-control-token --json`.
+
+Like the other pane commands it needs the pane token of the pane it resolves to: inside a pane the environment provides it, and from outside pass `--pane-id` (or `--worklane-id`) with `--pane-token`.
+
+Examples:
+
+```bash
+zentty worklane new --title tests -- npm test
+zentty worklane new --cwd ~/code/api --follow
+zentty worklane new --json -- claude
+```
+
 ### Color
 
 Set, clear, or list sidebar colors for worklanes.

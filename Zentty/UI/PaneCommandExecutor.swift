@@ -213,11 +213,22 @@ final class PaneCommandExecutor {
     }
 
     /// Opens `request` in a new worklane placed per the new-worklane setting relative to the
-    /// active one (Agent History resume).
+    /// active one (Agent History resume), or to `anchorWorklaneID`. With `activates` false the
+    /// view stays where it is (`zentty worklane new`).
     @discardableResult
-    func launchInNewWorklane(_ request: PaneLaunchRequest) -> WorklaneStore.LaunchedPane {
-        canvas.settlePaneStripPresentationNow()
-        return worklaneStore.openWorklane(request, anchorWorklaneID: worklaneStore.activeWorklane?.id)
+    func launchInNewWorklane(
+        _ request: PaneLaunchRequest,
+        anchorWorklaneID: WorklaneID? = nil,
+        activates: Bool = true
+    ) -> WorklaneStore.LaunchedPane {
+        if activates {
+            canvas.settlePaneStripPresentationNow()
+        }
+        return worklaneStore.openWorklane(
+            request,
+            anchorWorklaneID: anchorWorklaneID ?? worklaneStore.activeWorklane?.id,
+            activates: activates
+        )
     }
 
     /// Opens `request` in a split to the right of the active worklane's focused pane; nil when

@@ -23,7 +23,8 @@ extension WorklaneStore {
 
     /// Opens `command` in a new worklane holding a single pane, inserts it
     /// per the new-worklane placement setting (after `anchorWorklaneID` when
-    /// placement is "after current") and selects it.
+    /// placement is "after current") and selects it, unless `activates` is
+    /// false: then the active worklane stays as it is.
     ///
     /// The command is one-shot: restoring the pane later never replays it.
     @discardableResult
@@ -33,7 +34,8 @@ extension WorklaneStore {
         environment: [String: String] = [:],
         title: String? = nil,
         anchorWorklaneID: WorklaneID? = nil,
-        sourceShellContext: PaneShellContext? = nil
+        sourceShellContext: PaneShellContext? = nil,
+        activates: Bool = true
     ) -> LaunchedPane {
         var worklane = WorklaneState(
             id: runtimeIdentity.makeWorklaneID(),
@@ -66,18 +68,25 @@ extension WorklaneStore {
 
         worklanes.insert(worklane, at: insertionIndexForNewWorklane(anchorWorklaneID: anchorWorklaneID))
         notify(.worklaneListChanged)
-        selectWorklane(id: worklane.id)
+        if activates {
+            selectWorklane(id: worklane.id)
+        }
         return LaunchedPane(worklaneID: worklane.id, paneID: pane.id)
     }
 
     @discardableResult
-    func openWorklane(_ request: PaneLaunchRequest, anchorWorklaneID: WorklaneID? = nil) -> LaunchedPane {
+    func openWorklane(
+        _ request: PaneLaunchRequest,
+        anchorWorklaneID: WorklaneID? = nil,
+        activates: Bool = true
+    ) -> LaunchedPane {
         openWorklane(
             workingDirectory: request.workingDirectory,
             command: request.command,
             environment: request.environment,
             title: request.title,
-            anchorWorklaneID: anchorWorklaneID
+            anchorWorklaneID: anchorWorklaneID,
+            activates: activates
         )
     }
 
