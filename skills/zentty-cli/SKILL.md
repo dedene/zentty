@@ -194,6 +194,28 @@ To let an agent's tmux-based teammates open as Zentty panes, launch it in team m
 
 Supported launch tool names include `amp`, `claude`, `codex`, `copilot`, `cursor`, `droid`, `gemini`, `kimi`, `opencode`, `pi`, `grok`, `agy`, and `hermes`.
 
+## Recipes
+
+Each block sets `$ZENTTY` itself, so it runs as written in a fresh shell.
+
+### Worktree per task
+
+Start an agent on its own branch in its own git worktree. `$TASK` is the new branch, `$WT` its folder, `$BASE` the branch to start from. The agent opens in a float, docks as a tile after the focused column of your worklane, and the pane takes the task's name. The block prints only the new pane's ID, as soon as the float opens.
+
+```bash
+ZENTTY="${ZENTTY_CLI_BIN:-zentty}"
+test -n "$WT" && test ! -e "$WT" && test ! -L "$WT" &&
+git worktree add -q -b "$TASK" "$WT" "$BASE" &&
+ID=$("$ZENTTY" float new --cwd "$WT" -- claude) &&
+echo "$ID" &&
+"$ZENTTY" pane dock "$ID" &&
+"$ZENTTY" pane rename "$TASK" --pane-id "$ID"
+```
+
+Swap `claude` for the agent to launch. The block makes nothing if `$WT` is empty or exists, even as a broken link, or if `$TASK` is already a branch. If a Zentty step fails, the block stops there and removes nothing. To finish, run the first line, then the block from the failed line on, with `TASK` and `WT` as before and `ID` set to the printed ID if there is one.
+
+To give each worker its own dev-server port, launch it as `-- PORT=3101 claude` with a different number per worker. Once the agent is up, drive the pane by that ID as under Drive And Watch Other Panes, for example `printf '%s\n' "$PROMPT" | "$ZENTTY" pane send "$ID" --paste`.
+
 ## Notify The User
 
 Use notifications for completion, blocked input, or handoff points that should bring the user back to the pane:
