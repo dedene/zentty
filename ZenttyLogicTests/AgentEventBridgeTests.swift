@@ -1430,6 +1430,45 @@ final class AgentEventBridgeTests: XCTestCase {
         XCTAssertEqual(payloads[0].lifecycleEvent, .turnComplete)
     }
 
+    func test_codex_interrupt_payload_after_permission_request_returns_to_idle() throws {
+        // Declining a Codex approval with Esc interrupts the turn, so Codex
+        // runs `Interrupt` and no `Stop`.
+        let subagentStore = try temporaryCodexSubagentStore()
+        let promptSubmit = #"{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "turn_id": "t1", "cwd": "/tmp"}"#
+        let permissionRequest = #"{"hook_event_name": "PermissionRequest", "session_id": "s1", "turn_id": "t1", "cwd": "/tmp", "tool_name": "Bash"}"#
+        let interrupt = #"{"hook_event_name": "Interrupt", "session_id": "s1", "turn_id": "t1", "transcript_path": "/tmp/codex.jsonl", "cwd": "/tmp", "model": "gpt-5", "permission_mode": "default"}"#
+        var reducerState = PaneAgentReducerState()
+        let startedAt = Date(timeIntervalSince1970: 100)
+
+        @discardableResult
+        func apply(_ json: String, at offset: TimeInterval) throws -> [AgentStatusPayload] {
+            let payloads = try AgentEventBridge.codexAdapter(data: Data(json.utf8), defaultEventName: nil, environment: codexEnvironment(), subagentStore: subagentStore)
+            for payload in payloads {
+                reducerState.apply(payload, now: startedAt.addingTimeInterval(offset))
+            }
+            return payloads
+        }
+
+        try apply(promptSubmit, at: 0)
+        try apply(permissionRequest, at: 1)
+        XCTAssertEqual(reducerState.reducedStatus(now: startedAt.addingTimeInterval(1))?.state, .needsInput)
+
+        let interruptPayloads = try apply(interrupt, at: 2)
+        XCTAssertEqual(interruptPayloads.map(\.lifecycleEvent), [.interrupt])
+        XCTAssertEqual(reducerState.reducedStatus(now: startedAt.addingTimeInterval(2))?.state, .idle)
+    }
+
+    func test_codex_adapter_interrupt_argument_without_hook_event_name() throws {
+        let json = #"{"session_id": "s1", "turn_id": "t1"}"#
+        let subagentStore = try temporaryCodexSubagentStore()
+        var payloads: [AgentStatusPayload] = []
+
+        XCTAssertNoThrow(payloads = try AgentEventBridge.codexAdapter(data: Data(json.utf8), defaultEventName: "interrupt", environment: codexEnvironment(), subagentStore: subagentStore))
+
+        XCTAssertEqual(payloads.map(\.state), [.idle])
+        XCTAssertEqual(payloads.map(\.lifecycleEvent), [.interrupt])
+    }
+
     // MARK: - Small Harness Adapter
 
     func test_small_harness_adapter_session_start_with_pid() throws {
@@ -2409,6 +2448,19 @@ final class AgentEventBridgeTests: XCTestCase {
         var env = defaultEnvironment
         if let pid { env["ZENTTY_CODEX_PID"] = pid }
         return env
+    }
+
+    /// A temp-dir subagent store, so turn-end hooks don't clear entries in the
+    /// real state file.
+    private func temporaryCodexSubagentStore() throws -> AgentSubagentRegistryStore {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zentty-codex-bridge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return AgentSubagentRegistryStore(
+            stateURL: directory.appendingPathComponent("agent-subagent-sessions.json", isDirectory: false),
+            transcriptModificationDate: { _ in nil }
+        )
     }
 
     private func smallHarnessEnvironment(pid: String? = nil) -> [String: String] {

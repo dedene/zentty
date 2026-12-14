@@ -211,6 +211,7 @@ Zentty registers these Codex hook events:
 - `PreCompact` / `PostCompact`
 - `SubagentStart` / `SubagentStop`
 - `Stop`
+- `Interrupt`
 
 Each hook calls:
 
@@ -227,6 +228,7 @@ Each hook calls:
 - `PostToolUse` -> `running`
 - `SubagentStart` / `SubagentStop` -> `running` plus the updated subagent set
 - `Stop` -> `idle`; clears the subagent set when it is the parent thread's stop
+- `Interrupt` -> `idle` with no "Agent ready"; Codex runs it instead of `Stop` when the user stops a turn, Esc on a command approval included. Codex caps its timeout at 3 seconds, so Zentty declares 3.
 
 Codex 0.153 fires subagent hooks with the parent `session_id` and the sub-thread id as `agent_id`; `agent_transcript_path` only arrives on `SubagentStop`. The model comes from the payload's `model` field at start and from the sub-thread rollout (`turn_context.model`, plus `agent_nickname` / `agent_role` from `session_meta`) once it exists.
 

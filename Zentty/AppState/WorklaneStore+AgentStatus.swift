@@ -572,6 +572,12 @@ extension WorklaneStore {
             auxiliaryState.terminalProgress = nil
             auxiliaryState.raw.wantsReadyStatus = false
             auxiliaryState.raw.showsReadyStatus = false
+            if payload.lifecycleEvent == .interrupt {
+                // Ctrl-C opened the window. Codex's hook for the same stop
+                // holds it past the handlers' cap, as when the hook comes first.
+                auxiliaryState.raw.codexInterruptSuppressionUntil = currentDateProvider()
+                    .addingTimeInterval(CodexToolStatusResolver.interruptHookSuppressionWindow)
+            }
             worklane.auxiliaryStateByPaneID[payload.paneID] = auxiliaryState
             recomputePresentation(for: payload.paneID, in: &worklane)
             worklanes[worklaneIndex] = worklane
@@ -856,6 +862,22 @@ extension WorklaneStore {
             } else {
                 invalidateGitContextIfNeeded(for: payload.paneID, in: &worklane)
             }
+        }
+
+        if tool == .codex,
+           payload.signalKind == .lifecycle,
+           payload.lifecycleEvent == .interrupt,
+           var auxiliaryState = worklane.auxiliaryStateByPaneID[payload.paneID] {
+            // Codex keeps drawing the stopped turn's title until every
+            // `Interrupt` handler is done. Ignore those frames with the window
+            // Ctrl-C uses, held past the handlers' cap, so none of them
+            // revives the turn or asks for "Agent ready".
+            auxiliaryState.raw.codexInterruptSuppressionUntil = currentDateProvider()
+                .addingTimeInterval(CodexToolStatusResolver.interruptHookSuppressionWindow)
+            auxiliaryState.raw.lastDesktopNotificationText = nil
+            auxiliaryState.raw.lastDesktopNotificationDate = nil
+            auxiliaryState.raw.codexCurrentRunHasObservedActivity = false
+            worklane.auxiliaryStateByPaneID[payload.paneID] = auxiliaryState
         }
 
         promoteCodexRunningIfCurrentTitleIndicatesRunning(

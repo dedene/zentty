@@ -32,6 +32,11 @@ struct CodexToolStatusResolver: PaneToolStatusResolving {
     static let titleIdleSuppressionWindow: TimeInterval = 1
     static let readyNotificationRecoveryWindow: TimeInterval = 10
     static let interruptSuppressionWindow: TimeInterval = PaneAgentReducerState.stopGraceWindow + 1
+    // Codex caps each `Interrupt` handler at 3 seconds and draws its idle
+    // title only once all of them are done. Zentty declares its own handler
+    // at the cap, and the window the hook holds open outlasts it.
+    nonisolated static let interruptHookTimeout = 3
+    static let interruptHookSuppressionWindow = TimeInterval(interruptHookTimeout) + 2
     static let inputSubmitStabilizationWindow: TimeInterval = 0.35
 
     init(now: @escaping @MainActor () -> Date = Date.init) {
