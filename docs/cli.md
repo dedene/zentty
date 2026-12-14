@@ -367,6 +367,26 @@ zentty pane read 2 --lines 20
 zentty pane read --pane-id pn_123 --pane-token "$TOKEN" --scrollback > pane.log
 ```
 
+### Rename Pane
+
+Give a pane a title, or clear it. The title replaces the labels Zentty derives from the working directory in the sidebar, the titlebar, and the pane border. Without `--pane-id` or `--worklane-id` it renames the calling pane.
+
+```bash
+zentty pane rename [<title>] [--pane-id <pane-id>] [--worklane-id <worklane-id>] [--clear]
+```
+
+- `--pane-id <pane-id>`: rename this pane. It is looked up in the calling pane's worklane, or in the one `--worklane-id` names.
+- `--worklane-id <worklane-id>`: without `--pane-id`, rename the focused pane of that worklane. It can be in another window.
+- `--clear`: remove the title. Give either a title or `--clear`, not both.
+
+Examples:
+
+```bash
+zentty pane rename "api server"
+zentty pane rename --pane-id pn_123 "tests"
+zentty pane rename --clear
+```
+
 ## Worklane Commands
 
 ### List Worklanes
@@ -400,6 +420,25 @@ zentty worklane color --id wl_123 purple
 zentty worklane color --list
 ```
 
+### Rename Worklane
+
+Give a worklane a title, or clear it. The title shows as a header above the worklane in the sidebar and to the left of the proxy icon in the titlebar. Defaults to the calling pane's worklane.
+
+```bash
+zentty worklane rename [<title>] [--id <worklane-id>] [--clear]
+```
+
+- `--id <worklane-id>`: rename this worklane. It can be in another window.
+- `--clear`: remove the title. Give either a title or `--clear`, not both.
+
+Examples:
+
+```bash
+zentty worklane rename "release"
+zentty worklane rename --id wl_123 "docs"
+zentty worklane rename --clear
+```
+
 ## Window Commands
 
 ### List Windows
@@ -408,6 +447,78 @@ List windows.
 
 ```bash
 zentty window list [--json]
+```
+
+## Floating Panes
+
+A pane can leave the tiled layout and float above its worklane. A float can also be put away as picture in picture (a small live view in a corner) or minimized to a pill in the bottom bar. Every change keeps the same pane and process; nothing restarts.
+
+```bash
+zentty pane float [<pane-index|pane-id>] [selectors]
+zentty pane dock [<pane-index|pane-id>] [selectors]
+zentty pane pip [<pane-index|pane-id>] [--corner <corner>] [selectors]
+zentty pane minimize [<pane-index|pane-id>] [selectors]
+zentty pane restore [<pane-index|pane-id>] [selectors]
+zentty float new [--cwd <dir>] [--temporary] [selectors] [-- <command> ...]
+zentty float list [--json] [selectors]
+zentty float hide [selectors]
+zentty float show [selectors]
+```
+
+- `pane float|dock|pip|minimize|restore` take a pane index or ID and default to the calling pane. Indexes follow `pane list`: tiles first, then floats in the order they were created.
+- Each command sets a target state, so repeating it does nothing. `pip` and `minimize` float a tile first. The only tile left in a worklane stays a tile: `float`, `pip` and `minimize` on it fail with "Pane … is the only tile in its worklane and stays docked", so split or open another pane first.
+- `pane float` floats a tile, or brings a picture-in-picture pane or pill back as a float and focuses it. `pane restore` brings those back the same way, and also raises and focuses a pane that is already floating; on a tile it fails. `pane dock` puts a float back in the column it came from.
+- `--corner <corner>`: where `pane pip` puts the pane, one of `top-left`, `top-right`, `bottom-left`, `bottom-right`. Without it a pane already in a corner stays there and others go bottom-right. A corner holds two panes; a third sends the oldest to the bottom bar. Picture-in-picture panes and pills never hold keyboard focus.
+- `float new` opens a focused float in the calling pane's worklane and prints its pane ID. It starts in that pane's directory unless `--cwd` is given. A command after `--` is typed into its shell, so the float stays open when the command ends.
+- `--temporary`: the float is not restored when Zentty relaunches and does not keep its worklane open.
+- `float list` lists the worklane's floats. `--json` gives `index`, `id`, `worklaneID`, `title`, `mode` (`floating`, `pip`, `minimized`), `frame` for a float (fractions of the canvas, origin top-left), `corner` for a picture-in-picture pane, `status` (`working`, `needs-input`, `done`, `stopped`, `check-back`, `running`, `idle`), `isFocused`, `isHidden`, and `isTemporary`, plus `windowID`, `workingDirectory` and `agentTool` when known. `pane list` also reports `mode` for floats.
+- `float hide` hides the worklane's floats and picture-in-picture panes (pills stay). `float show` brings them back. Hidden panes keep running.
+
+These commands act on the pane's own worklane even when you are looking at another one, and never switch worklanes. While a pane is being dragged they fail with a message to retry.
+
+Examples:
+
+```bash
+zentty pane float 2
+zentty pane pip 2 --corner top-left
+zentty float new --cwd ../api -- npm run dev
+zentty float new --temporary -- htop
+zentty float list --json
+```
+
+## Overlays
+
+An overlay runs a command in a temporary float over its worklane or over one pane, without changing the layout. The default placement fills the visible worklane content with a 16 point inset.
+
+```bash
+zentty overlay open [--wait] [--follow] [--notify] [--cwd <dir>] [--placement <worklane|pane>] [--size-percent <n>] [selectors] -- <command> ...
+zentty overlay list [selectors]
+zentty overlay show [selectors]
+zentty overlay close [selectors]
+```
+
+- `--wait`: keep the overlay open after its command exits, so short commands leave their output until you close it.
+- `--follow`: select the target worklane and focus the overlay.
+- `--notify`: post a notification, also in Zentty's inbox, that shows the overlay when followed.
+- `--cwd <dir>`: start in this directory. A relative path resolves against the caller's directory. The default is the target pane's current directory.
+- `--placement <worklane|pane>`: `pane` covers only the target pane.
+- `--size-percent <n>`: make either placement smaller, from 30 to 100.
+
+`overlay open` prints the overlay's pane ID and never waits for the command. The default target is the calling pane, even if you switch worklanes while the command runs.
+
+Each worklane has at most one worklane overlay, and each pane at most one pane overlay. Opening one that already exists returns its ID instead of a second overlay. A pane overlay follows its pane to another worklane and closes with it. A worklane overlay moves to another pane when its owner closes, and closes with the last pane. Opening an overlay on the visible worklane gives it keyboard focus. On another worklane it waits there as a pill.
+
+`overlay show` and `overlay close` prefer the target pane's pane overlay, otherwise its worklane overlay. Run from inside an overlay, they act on that overlay. `overlay list` prints a JSON array of the overlays for the calling or selected pane and its worklane, each with `id`, `paneID` (the owner), `worklaneID`, `placement` and `mode`, and an `exitCode` when Zentty has recorded one. Pane selectors and a control token address another pane.
+
+Overlays are floats, so `pane pip`, `pane minimize`, `pane restore`, and `float list` work on them by their pane ID. `pane dock` turns an overlay into a normal pane: it stays after its command and no longer belongs to its owner. Overlays are never restored on relaunch. Turning off "Show overlays in worklane info" in Settings hides them from the sidebar. `zentty` commands and agent status work inside them. Quitting Zentty, closing its window, or closing the pane or worklane an overlay belongs to asks first while an overlay still runs a process.
+
+Examples:
+
+```bash
+zentty overlay open --wait --notify -- git log --oneline --decorate --color --graph --all
+zentty overlay open --follow -- lazygit
+zentty overlay open --placement pane --wait -- git diff --color
+zentty overlay close
 ```
 
 ## Events
@@ -496,18 +607,68 @@ zentty history search agent:codex branch:feat/agent-history migration --json
 zentty history show 3f2a9c1e-6d1b-4c7e-9a2f-0b1c2d3e4f50 --turns 40
 ```
 
+## Theme
+
+Switch Zentty between its selected light and dark themes.
+
+```bash
+zentty theme toggle
+zentty theme dark
+zentty theme light
+zentty theme auto
+```
+
+- `toggle`: switch between the selected light and dark themes. From `auto` it flips away from the current macOS appearance.
+- `dark`, `light`: always use the selected dark or light theme.
+- `auto`: follow the macOS light and dark appearance.
+
+Each command prints the resulting mode (`dark`, `light` or `auto`). The themes themselves are chosen in Settings.
+
+## Dev Servers
+
+Register, list and open the web servers running in a worklane. Zentty also detects servers on its own; these commands add to that. Run them from a Zentty pane.
+
+```bash
+zentty server set <url|origin|port> [--pid <pid>] [--json]
+zentty server clear [--json]
+zentty server list [--json]
+zentty server open [<url|origin|port>] [--browser <target>] [--json]
+zentty server watch -- <command> ...
+```
+
+- `set` registers a web server for this pane. A bare port such as `3000` is enough and means `http://localhost:3000/`. Anything else needs a port from 1 to 65535. The scheme must be `http` or `https` and defaults to `http`. The host must be `localhost`, a `.local` name, or a loopback, private-network or link-local address. A value that does not fit, such as `localhost` with no port, is not registered.
+- `--pid <pid>`: the server's process ID. Zentty does not store it. Giving it makes the server's `confidence` read `pid` instead of `explicit`.
+- `clear` removes this pane's registrations.
+- `list` shows the detected servers in this worklane.
+- `open` opens the server whose origin matches the URL, origin or port you pass. With no argument, or when nothing matches, it opens the primary server, and with none of those it does nothing. `--browser <target>` picks the browser, for example `bundle:com.google.Chrome`.
+- `watch` runs a command, passes its output through, and registers the web server URLs it prints. Its registrations are cleared when the command ends, and `watch` exits with the command's status. The `--` before the command is optional.
+- `--json`: print the result as JSON, an object with `version` and `servers`, plus `primaryServerID` when there is a primary server. Each server has `id`, `origin`, `url`, `display`, `worklaneID`, `source`, `ports`, `confidence`, `updatedAt`, `tier` (`primary`, `shown` or `hidden`) and `reasons`, plus `paneID` when it has one. Without it `set`, `clear`, `list` and `open` print nothing, not even when `set` rejects its value, so add `--json` to see the result.
+
+Outside a Zentty pane, `set`, `clear`, `list` and `open` print `zentty server commands must run inside a Zentty pane.` and fail. `watch` still runs the command, prints that message to stderr each time it tries to reach Zentty, and exits with the command's status.
+
+Examples:
+
+```bash
+zentty server set 3000
+zentty server watch -- npm run dev
+zentty server list --json
+zentty server open --browser bundle:com.google.Chrome
+zentty server clear
+```
+
 ## Notifications
 
 Send a pane-local Zentty notification.
 
 ```bash
-zentty notify --title <title> [--subtitle <subtitle>] [--no-inbox] [--silent]
+zentty notify --title <title> [--subtitle <subtitle>] [--body <body>] [--no-inbox] [--silent]
 ```
 
 Options:
 
 - `--title <title>`: notification title.
 - `--subtitle <subtitle>`: optional notification subtitle.
+- `--body <body>`: optional notification body.
 - `--no-inbox`: do not add the notification to Zentty's inbox.
 - `--silent`: suppress the notification sound.
 
@@ -543,9 +704,11 @@ zentty launch --tmux-shim
 Install or remove shell hook integrations managed by Zentty.
 
 ```bash
-zentty install <cursor-hooks|kimi-hooks>
-zentty uninstall <cursor-hooks|kimi-hooks>
+zentty install <target>
+zentty uninstall <target>
 ```
+
+`zentty install --help` lists the supported targets, such as `cursor-hooks` and `kimi-hooks`.
 
 Examples:
 

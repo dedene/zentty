@@ -1,6 +1,6 @@
 ---
 name: zentty-cli
-description: Use when an agent is running inside Zentty or needs to discover panes, split or grid layouts, float, minimize or dock panes, open temporary command overlays, focus panes, type into or read other panes, watch agent and pane events, search earlier agent sessions in this project, launch nested coding agents, or notify the user through the Zentty CLI.
+description: Use when an agent is running inside Zentty or needs to discover panes, split or grid layouts, float, minimize or dock panes, open temporary command overlays, focus panes, type into or read other panes, watch agent and pane events, rename or close panes and rename worklanes, register and open dev servers, search earlier agent sessions in this project, launch nested coding agents, or notify the user through the Zentty CLI.
 ---
 
 # Zentty CLI
@@ -143,7 +143,7 @@ A pane can leave the tiled layout and float above its worklane. A float can also
 ```
 
 - `pane float|dock|pip|minimize|restore [pane]` take a pane index or ID and default to the calling pane. Indexes follow `pane list`: tiles first, then floats in the order they were created.
-- Each command sets a target state, so repeating it does nothing. `pip` and `minimize` float a tile first. The only tile left in a worklane stays a tile: `float`, `pip` and `minimize` on it fail with "Pane … is the only tile in its worklane and stays docked"; split or open another pane first. `float` brings a picture-in-picture pane or pill back as a float. `restore` does the same and focuses it; on a tile it fails. `dock` puts a float back in the column it came from.
+- Each command sets a target state, so repeating it does nothing. `pip` and `minimize` float a tile first. The only tile left in a worklane stays a tile: `float`, `pip` and `minimize` on it fail with "Pane … is the only tile in its worklane and stays docked"; split or open another pane first. `float` floats a tile, or brings a picture-in-picture pane or pill back as a float and focuses it. `restore` brings those back the same way, and also raises and focuses a pane that is already floating; on a tile it fails. `dock` puts a float back in the column it came from.
 - `pip` keeps a picture-in-picture pane in its corner unless `--corner` is given (`top-left`, `top-right`, `bottom-left`, `bottom-right`); others go bottom-right. A corner holds two; a third sends the oldest to the bottom bar. Picture-in-picture panes and pills never hold keyboard focus.
 - The commands act on the pane's own worklane even when the user is looking at another one, and never switch worklanes.
 - `float new` opens a focused float in the calling pane's worklane, in that pane's directory unless `--cwd` is given, and prints its pane ID. A command after `--` is typed into its shell, so the float stays open when the command ends. `--temporary` floats are not restored when Zentty relaunches and do not keep their worklane open.
@@ -170,9 +170,41 @@ An overlay runs a command in a temporary float over its worklane or over one pan
 
 Each worklane has at most one worklane overlay, and each pane at most one pane overlay; opening one that already exists returns its ID instead of a second overlay. A pane overlay follows its pane to another worklane and closes with it. A worklane overlay moves to another pane when its owner closes, and closes with the last pane. Opening an overlay on the visible worklane gives it keyboard focus. On another worklane it waits there as a pill; pass `--follow` to switch to it, or `--notify` to post a notification (also in Zentty's inbox) that shows the overlay when followed.
 
-`overlay show` and `overlay close` prefer the target pane's pane overlay, otherwise its worklane overlay. `overlay list` returns both for the calling or selected pane, with `placement`, owner `paneID`, `exitCode`, and `mode`. Use pane selectors and a control token to address another pane.
+`overlay show` and `overlay close` prefer the target pane's pane overlay, otherwise its worklane overlay. Run from inside an overlay, they act on that overlay. `overlay list` returns both for the calling or selected pane, with `placement`, owner `paneID` and `mode`, and an `exitCode` when Zentty has recorded one. Use pane selectors and a control token to address another pane.
 
 Overlays are floats, so `pane pip`, `pane minimize`, `pane restore`, and `float list` work on them by their pane ID. `pane dock` turns an overlay into a normal pane: it stays after its command and no longer belongs to its owner. Overlays are never restored on relaunch, and turning off "Show overlays in worklane info" in Settings hides them from the sidebar. Their shell runs Zentty's shell integration under their own pane ID, so `zentty` commands and agent status work inside them. Quitting Zentty, closing its window, or closing the pane or worklane an overlay belongs to asks first while that overlay still runs a process.
+
+## Name And Close Panes
+
+A title replaces the labels Zentty derives from the working directory, so the user can tell panes and worklanes apart at a glance.
+
+```bash
+"$ZENTTY" pane rename "api server"
+"$ZENTTY" pane rename --pane-id "$PANE_ID" "tests"
+"$ZENTTY" pane rename --clear
+"$ZENTTY" worklane rename "release"
+"$ZENTTY" worklane rename --clear
+"$ZENTTY" pane close 2
+```
+
+- `pane rename` shows its title in the sidebar, the titlebar and the pane border. `worklane rename` shows a header above the worklane in the sidebar and left of the proxy icon in the titlebar. Both default to the calling pane or its worklane, and `--clear` removes the title.
+- `pane close` with no target closes the calling pane. Close only panes you opened: closing one stops whatever runs in it.
+
+## Dev Servers
+
+Zentty detects the web servers running in a worklane. Register one it missed, or run a command under `server watch` and Zentty registers the URLs it prints. Run these from a Zentty pane.
+
+```bash
+"$ZENTTY" server set 3000
+"$ZENTTY" server watch -- npm run dev
+"$ZENTTY" server list --json
+"$ZENTTY" server open
+"$ZENTTY" server clear
+```
+
+- Use `server list --json` to find where a dev server listens instead of guessing ports. It returns a `servers` array, each with a `url`, and `primaryServerID` when one is primary.
+- `server open` opens the primary server in the user's browser. Do it when the user asked.
+- Without `--json`, `set`, `clear`, `list` and `open` print nothing, not even when `set` rejects its value, so add `--json` to see the result. `watch` clears its registrations when the command ends and exits with the command's status.
 
 ## Launch Agents Through Zentty
 
