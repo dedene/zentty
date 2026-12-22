@@ -68,6 +68,26 @@ final class SidebarSubagentBadgeTests: AppKitTestCase {
         XCTAssertEqual(row.intrinsicContentSize.height, collapsedHeight, accuracy: 0.001)
     }
 
+    func test_list_count_and_model_labels_are_wide_enough_for_their_text() throws {
+        let row = makeRow()
+        row.configure(with: makeSummary(subagents: threeSubagents), theme: ZenttyTheme.fallback(for: nil), animated: false)
+        row.layoutSubtreeIfNeeded()
+        row.performDebugInteractionForTesting(.firstPaneSubagentBadgeClick)
+        row.layoutSubtreeIfNeeded()
+
+        let listView = try XCTUnwrap(row.debugAccessForTesting.paneSubagentRows.first)
+        listView.layoutSubtreeIfNeeded()
+        let labels = listView.subviews.compactMap { $0 as? SidebarStaticLabel }
+        for text in ["2 ×", "1 ×", "opus", "sonnet"] {
+            let label = try XCTUnwrap(labels.first { $0.stringValue == text }, "no label reads \(text)")
+            XCTAssertGreaterThanOrEqual(
+                label.frame.width,
+                SidebarTextMetrics.labelFittingWidth(for: text, font: try XCTUnwrap(label.font)),
+                "\(text) is clipped"
+            )
+        }
+    }
+
     func test_list_collapses_and_badge_hides_once_subagents_finish() throws {
         let row = makeRow()
         row.configure(with: makeSummary(subagents: threeSubagents), theme: ZenttyTheme.fallback(for: nil), animated: false)
