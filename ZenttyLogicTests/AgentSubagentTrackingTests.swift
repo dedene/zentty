@@ -1550,6 +1550,52 @@ final class AgentSubagentTrackingTests: XCTestCase {
         XCTAssertEqual(toolUse.first?.subagents?.entries.first?.agentType, "Explore")
     }
 
+    func test_claude_late_hook_does_not_bring_back_a_stopped_subagent() throws {
+        // Hooks run as separate processes, so the PostToolUse of a subagent's
+        // last tool call can land just after its SubagentStop.
+        let sessionStore = try makeClaudeSessionStore()
+        var now = Date(timeIntervalSince1970: 1_000)
+        let subagentStore = try makeRegistryStore(now: { now })
+        let lateHook = #"{"hook_event_name":"PostToolUse","session_id":"session-1","tool_name":"Bash","agent_id":"abc","agent_type":"Explore"}"#
+
+        for id in ["abc", "sibling"] {
+            _ = try claudePayloads(
+                #"{"hook_event_name":"SubagentStart","session_id":"session-1","agent_id":"\#(id)","agent_type":"Explore"}"#,
+                sessionStore: sessionStore,
+                subagentStore: subagentStore
+            )
+        }
+        _ = try claudePayloads(
+            #"{"hook_event_name":"SubagentStop","session_id":"session-1","agent_id":"abc","agent_type":"Explore"}"#,
+            sessionStore: sessionStore,
+            subagentStore: subagentStore
+        )
+        now = now.addingTimeInterval(0.05)
+        let late = try claudePayloads(lateHook, sessionStore: sessionStore, subagentStore: subagentStore)
+
+        XCTAssertEqual(late.first?.subagents?.entries.map(\.id), ["sibling"])
+        XCTAssertEqual(try subagentStore.summary(key: paneKey)?.entries.map(\.id), ["sibling"])
+
+        // A hook well after the stop is new work: the parent resumed the agent.
+        now = now.addingTimeInterval(AgentSubagentRegistryStore.lateHookWindow + 1)
+        _ = try claudePayloads(lateHook, sessionStore: sessionStore, subagentStore: subagentStore)
+        XCTAssertEqual(try subagentStore.summary(key: paneKey)?.entries.map(\.id).sorted(), ["abc", "sibling"])
+    }
+
+    func test_claude_subagent_start_right_after_stop_registers_the_subagent_again() throws {
+        let sessionStore = try makeClaudeSessionStore()
+        let now = Date(timeIntervalSince1970: 1_000)
+        let subagentStore = try makeRegistryStore(now: { now })
+        for event in ["SubagentStart", "SubagentStop", "SubagentStart", "PostToolUse"] {
+            _ = try claudePayloads(
+                #"{"hook_event_name":"\#(event)","session_id":"session-1","tool_name":"Bash","agent_id":"abc","agent_type":"Explore"}"#,
+                sessionStore: sessionStore,
+                subagentStore: subagentStore
+            )
+        }
+        XCTAssertEqual(try subagentStore.summary(key: paneKey)?.entries.map(\.id), ["abc"])
+    }
+
     func test_claude_unrelated_hook_leaves_subagents_untouched_when_none_recorded() throws {
         let sessionStore = try makeClaudeSessionStore()
         let subagentStore = try makeRegistryStore()

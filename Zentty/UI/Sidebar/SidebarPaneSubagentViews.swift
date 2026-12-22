@@ -115,7 +115,8 @@ final class SidebarPaneSubagentListView: NSView {
     private enum Layout {
         static let ruleWidth: CGFloat = 2
         static let ruleSpacing: CGFloat = 8
-        static let columnSpacing: CGFloat = 5
+        /// On top of the padding `labelFittingWidth` puts around each text.
+        static let columnSpacing: CGFloat = 1
     }
 
     private struct LineViews {
@@ -236,7 +237,7 @@ final class SidebarPaneSubagentListView: NSView {
         ruleView.frame = NSRect(x: 0, y: 1, width: Layout.ruleWidth, height: max(0, bounds.height - 2))
         let leading = Layout.ruleWidth + Layout.ruleSpacing
         let countWidth = lines.prefix(groups.count)
-            .map { SidebarTextMetrics.measuredWidth(for: $0.count.stringValue, font: $0.count.font ?? ShellMetrics.sidebarDetailFont()) }
+            .map { SidebarTextMetrics.labelFittingWidth(for: $0.count.stringValue, font: $0.count.font ?? ShellMetrics.sidebarDetailFont()) }
             .max() ?? 0
 
         for (index, line) in lines.prefix(groups.count).enumerated() {
@@ -245,7 +246,7 @@ final class SidebarPaneSubagentListView: NSView {
             var x = leading
             line.count.frame = NSRect(x: x, y: y, width: ceil(countWidth), height: lineHeight)
             x += ceil(countWidth) + Layout.columnSpacing
-            let modelWidth = ceil(SidebarTextMetrics.measuredWidth(for: line.model.stringValue, font: line.model.font ?? ShellMetrics.sidebarDetailFont()))
+            let modelWidth = ceil(SidebarTextMetrics.labelFittingWidth(for: line.model.stringValue, font: line.model.font ?? ShellMetrics.sidebarDetailFont()))
             let availableModelWidth = max(0, bounds.width - x)
             line.model.frame = NSRect(x: x, y: y, width: min(modelWidth, availableModelWidth), height: lineHeight)
             x += min(modelWidth, availableModelWidth) + Layout.columnSpacing

@@ -642,9 +642,14 @@ extension AgentEventBridge {
         }
         let key = AgentSubagentRegistryStore.Key(tool: "claude", worklaneID: first.worklaneID, paneID: first.paneID)
         // A hook fired from inside a subagent proves it is alive: re-register
-        // it in case liveness pruning retired it during a long tool call.
+        // it in case liveness pruning retired it during a long tool call. Not
+        // right after its SubagentStop, where the hook is only late.
         if AgentInteractionClassifier.trimmed(input.agentID) != nil {
-            try subagentStore.start(key: key, entry: claudeSubagentEntry(for: input, sessionTranscriptPath: input.transcriptPath))
+            try subagentStore.start(
+                key: key,
+                entry: claudeSubagentEntry(for: input, sessionTranscriptPath: input.transcriptPath),
+                fromActivity: true
+            )
         }
         return try attachSubagents(to: payloads, key: key, subagentStore: subagentStore) { entry in
             let transcriptPath = entry.transcriptPath

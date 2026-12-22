@@ -57,6 +57,12 @@ final class AgentSubagentRegistryStore {
     /// from a retired child is recognised instead of retiring a sibling.
     static let prunedIDMemory = 32
 
+    /// How long after its stop a subagent's own hooks are taken as late rather
+    /// than as a sign of life. Hooks are separate processes, so the last
+    /// `PostToolUse` can land after `SubagentStop` (seen 43 ms later). Kept
+    /// short: a resumed subagent runs under the same id.
+    static let lateHookWindow: TimeInterval = 5
+
     /// Where the registry lives; exposed so tests can check the resolution.
     let stateURL: URL
     private let lockURL: URL
@@ -150,13 +156,23 @@ final class AgentSubagentRegistryStore {
     /// Record a running subagent. Re-running for a known id merges the new
     /// facts (model, transcript) and keeps the original start time; running it
     /// for an id that liveness pruning already retired simply re-registers it.
+    /// `fromActivity` marks a hook that only implies the subagent is alive: it
+    /// does not bring back one that stopped within `lateHookWindow`.
     @discardableResult
-    func start(key: Key, entry subagent: PaneAgentSubagentEntry) throws -> PaneAgentSubagentSummary {
+    func start(key: Key, entry subagent: PaneAgentSubagentEntry, fromActivity: Bool = false) throws -> PaneAgentSubagentSummary {
         try withLockedState { state in
             var entry = state.panes[key.rawValue] ?? PaneEntry()
             prune(&entry, key: key)
             let existing = entry.subagentsByID[subagent.id]
+            if fromActivity, existing == nil, entry.stoppedRecently(subagent.id, now: now().timeIntervalSince1970) {
+                state.panes[key.rawValue] = entry
+                subagentRegistryLogger.info(
+                    "subagent late hook ignored key=\(key.rawValue, privacy: .public) id=\(subagent.id, privacy: .public)"
+                )
+                return entry.summary
+            }
             entry.forgetPruned(subagent.id)
+            entry.stoppedAtByID?[subagent.id] = nil
             entry.subagentsByID[subagent.id] = SubagentRecord(
                 entry: merged(existing?.entry, with: subagent),
                 startedAt: existing?.startedAt ?? now().timeIntervalSince1970
@@ -225,6 +241,9 @@ final class AgentSubagentRegistryStore {
                 // A remembered worker can wake its parent once; a repeated
                 // stop after the parent finishes must not wake it again.
                 entry.forgetPruned(subagentID)
+            }
+            if let subagentID {
+                entry.rememberStop(subagentID, now: now().timeIntervalSince1970)
             }
             entry.updatedAt = now().timeIntervalSince1970
             state.panes[key.rawValue] = entry
@@ -359,6 +378,9 @@ final class AgentSubagentRegistryStore {
         /// Ids liveness pruning retired, most recent last. Optional so state
         /// files written before it existed still decode.
         var prunedIDs: [String]?
+        /// When recently stopped ids stopped, for `lateHookWindow`. Optional
+        /// for the same reason as `prunedIDs`.
+        var stoppedAtByID: [String: TimeInterval]?
 
         var summary: PaneAgentSubagentSummary {
             PaneAgentSubagentSummary(entries: subagentsByID.values.map(\.entry))
@@ -381,6 +403,17 @@ final class AgentSubagentRegistryStore {
 
         mutating func forgetPruned(_ id: String) {
             prunedIDs?.removeAll { $0 == id }
+        }
+
+        func stoppedRecently(_ id: String, now: TimeInterval) -> Bool {
+            guard let stoppedAt = stoppedAtByID?[id] else { return false }
+            return (0..<AgentSubagentRegistryStore.lateHookWindow).contains(now - stoppedAt)
+        }
+
+        mutating func rememberStop(_ id: String, now: TimeInterval) {
+            var stops = (stoppedAtByID ?? [:]).filter { stoppedRecently($0.key, now: now) }
+            stops[id] = now
+            stoppedAtByID = stops
         }
     }
 
