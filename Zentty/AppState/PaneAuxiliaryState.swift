@@ -119,6 +119,9 @@ struct PanePresentationState: Equatable, Sendable {
     var contextText: String?
     var rememberedTitle: String?
     var lastActivityTitle: String?
+    /// Task title refreshed by a small model for this agent session. Never
+    /// persisted, and outranked only by a manual pane name.
+    var agentTaskTitle: String? = nil
     var sshConnectionLabel: String? = nil
     var isRemoteShell = false
     var foregroundSSHDestination: SSHDestination? = nil
@@ -156,6 +159,12 @@ struct PanePresentationState: Equatable, Sendable {
 
     var visibleIdentityText: String? {
         identityText ?? contextText
+    }
+
+    /// The agent-session title to show, preferring the refreshed task title
+    /// over the last meaningful terminal title.
+    var displayTitle: String? {
+        agentTaskTitle ?? rememberedTitle
     }
 
     var hasInferredSSHConnection: Bool {
@@ -197,6 +206,8 @@ struct PaneAgentMetadata: Equatable, Sendable {
     var transcriptStamp: AgentMetadataFileStamp?
     var remoteControlStamp: AgentMetadataFileStamp?
     var hasObservedLocalRemoteControlRecord = false
+    /// Task title from a small-model refresh; dies with the session.
+    var taskTitle: String?
 
     mutating func refresh(isProcessAlive: (Int32) -> Bool, homeDirectory: String = NSHomeDirectory(), localRuntimeFilesAvailable: Bool = true) -> Bool {
         // SSH hooks carry remote PIDs and paths; local lookups would compare
@@ -668,8 +679,12 @@ enum PanePresentationNormalizer {
                 for: raw.metadata,
                 fallbackTitle: paneTitle
             ) ?? WorklaneContextFormatter.trimmed(paneTitle)
+        let agentTaskTitle = recognizedTool != nil && raw.agentMetadata?.tool == recognizedTool
+            ? WorklaneContextFormatter.trimmed(raw.agentMetadata?.taskTitle)
+            : nil
         let identityText =
             WorklaneContextFormatter.trimmed(sshConnectionLabel)
+            ?? agentTaskTitle
             ?? WorklaneContextFormatter.trimmed(rememberedTitle)
             ?? contextText
             ?? terminalFallback
@@ -693,6 +708,7 @@ enum PanePresentationNormalizer {
             contextText: contextText,
             rememberedTitle: rememberedTitle,
             lastActivityTitle: lastActivityTitle,
+            agentTaskTitle: agentTaskTitle,
             sshConnectionLabel: sshConnectionLabel,
             isRemoteShell: raw.shellContext?.scope == .remote,
             foregroundSSHDestination: raw.foregroundSSHDestination,

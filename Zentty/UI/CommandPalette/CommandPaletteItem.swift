@@ -459,7 +459,7 @@ enum CommandPaletteItemBuilder {
 
     private static func paneTitle(pane: PaneState, presentation: PanePresentationState) -> String {
         WorklaneContextFormatter.trimmed(pane.customTitle)
-            ?? WorklaneContextFormatter.trimmed(presentation.rememberedTitle)
+            ?? WorklaneContextFormatter.trimmed(presentation.displayTitle)
             ?? WorklaneContextFormatter.trimmed(presentation.visibleIdentityText)
             ?? WorklaneContextFormatter.trimmed(presentation.contextText)
             ?? WorklaneContextFormatter.trimmed(pane.title)

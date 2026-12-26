@@ -575,6 +575,15 @@ enum WorklaneSidebarSummaryBuilder {
             )
         }
 
+        if let agentTaskTitle = WorklaneContextFormatter.trimmed(presentation.agentTaskTitle) {
+            return PaneSidebarIdentity(
+                primaryText: agentTaskTitle,
+                trailingText: branch,
+                detailText: workingDirectory,
+                usesCustomTitle: false
+            )
+        }
+
         if let recognizedTool = presentation.recognizedTool,
            let volatileTitle = WorklaneContextFormatter.trimmed(metadata?.title),
            TerminalMetadataChangeClassifier.isRealtimeAgentStatusTitle(

@@ -70,6 +70,11 @@ struct AgentStatusPayload: Equatable, Sendable {
     var isClaudeRemoteControlActive: Bool? = nil
     /// Only root hooks may attach pane metadata. Child hooks share the pane.
     var carriesRootMetadata = false
+    /// Set on a root agent's `UserPromptSubmit`.
+    var submitsUserPrompt = false
+    /// The submitted prompt. Never encoded into `notificationUserInfo`: the
+    /// IPC server hands it to `AgentTaskTitleMailbox` in-process instead.
+    var userPromptText: String? = nil
 
     var clearsStatus: Bool {
         signalKind == .lifecycle && state == nil
@@ -174,6 +179,7 @@ struct AgentStatusPayload: Equatable, Sendable {
             userInfo["agentLaunchSnapshot"] = json
         }
         if carriesRootMetadata { userInfo["carriesRootMetadata"] = true }
+        if submitsUserPrompt { userInfo["submitsUserPrompt"] = true }
         if let agentModel { userInfo["agentModel"] = agentModel }
         if let agentMetadataPID { userInfo["agentMetadataPID"] = NSNumber(value: agentMetadataPID) }
         if let isClaudeRemoteControlActive { userInfo["isClaudeRemoteControlActive"] = isClaudeRemoteControlActive }
@@ -306,6 +312,7 @@ struct AgentStatusPayload: Equatable, Sendable {
         agentMetadataPID = (userInfo["agentMetadataPID"] as? NSNumber)?.int32Value
         isClaudeRemoteControlActive = userInfo["isClaudeRemoteControlActive"] as? Bool
         carriesRootMetadata = userInfo["carriesRootMetadata"] as? Bool ?? false
+        submitsUserPrompt = userInfo["submitsUserPrompt"] as? Bool ?? false
     }
 }
 
@@ -344,6 +351,8 @@ extension AgentStatusPayload {
         copy.agentMetadataPID = agentMetadataPID
         copy.isClaudeRemoteControlActive = isClaudeRemoteControlActive
         copy.carriesRootMetadata = carriesRootMetadata
+        copy.submitsUserPrompt = submitsUserPrompt
+        copy.userPromptText = userPromptText
         return copy
     }
 }

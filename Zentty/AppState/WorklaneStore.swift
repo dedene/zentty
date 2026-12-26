@@ -367,6 +367,7 @@ final class WorklaneStore {
         _ operation: @escaping @MainActor () -> Void
     ) -> any WorklaneStoreScheduledHandle
     typealias CodexQuestionResolver = @Sendable (CodexTranscriptQuestionRequest) async -> CodexTranscriptQuestion?
+    typealias AgentTaskTitleResolver = @Sendable (AgentTaskTitleRequest) async -> AgentTaskTitleDecision?
 
     struct PaneReference: Hashable, Sendable {
         let worklaneID: WorklaneID
@@ -396,6 +397,14 @@ final class WorklaneStore {
     var pendingCodexQuestionTasks: [PaneReference: Task<Void, Never>] = [:]
     var pendingCodexQuestionRequests: [PaneReference: CodexTranscriptQuestionRequest] = [:]
     var cachedCodexTranscriptQuestions: [CodexTranscriptQuestionCacheKey: CodexTranscriptQuestion] = [:]
+    var agentTaskTitleSessions: [PaneID: AgentTaskTitleSession] = [:]
+    var pendingAgentTaskTitleTasks: [PaneID: Task<Void, Never>] = [:]
+    var pendingAgentTaskTitleRequests: [PaneID: AgentTaskTitleRequest] = [:]
+    let agentTaskTitleResolver: AgentTaskTitleResolver
+    let agentTaskTitleMailbox: AgentTaskTitleMailbox
+    let agentTaskTitlesEnabledProvider: @MainActor () -> Bool
+    /// Prompts sent in quick succession collapse into one model call.
+    let agentTaskTitleDebounceNanoseconds: UInt64
     let processEnvironment: [String: String]
     private let readyStatusDebounceInterval: TimeInterval
     let nonRepositoryRetryInterval: TimeInterval
@@ -509,7 +518,13 @@ final class WorklaneStore {
         newWorklanePlacementProvider: @escaping @MainActor () -> NewWorklanePlacement = { .afterCurrent },
         agentTeamsEnabledProvider: @escaping @MainActor () -> Bool = { false },
         serverDetectionProvider: @escaping @MainActor () -> AppConfig.ServerDetection = { .default },
-        claudeHookSessionStoreProvider: @escaping @MainActor () -> ClaudeHookSessionStore? = { nil }
+        claudeHookSessionStoreProvider: @escaping @MainActor () -> ClaudeHookSessionStore? = { nil },
+        agentTaskTitlesEnabledProvider: @escaping @MainActor () -> Bool = { false },
+        agentTaskTitleResolver: @escaping AgentTaskTitleResolver = { request in
+            await AgentTaskTitleRetitler.live(request)
+        },
+        agentTaskTitleMailbox: AgentTaskTitleMailbox = .shared,
+        agentTaskTitleDebounceNanoseconds: UInt64 = 1_500_000_000
     ) {
         self.windowID = windowID
         self.gitContextResolver = gitContextResolver
@@ -528,6 +543,10 @@ final class WorklaneStore {
         self.agentTeamsEnabledProvider = agentTeamsEnabledProvider
         self.serverDetectionProvider = serverDetectionProvider
         self.claudeHookSessionStoreProvider = claudeHookSessionStoreProvider
+        self.agentTaskTitlesEnabledProvider = agentTaskTitlesEnabledProvider
+        self.agentTaskTitleResolver = agentTaskTitleResolver
+        self.agentTaskTitleMailbox = agentTaskTitleMailbox
+        self.agentTaskTitleDebounceNanoseconds = agentTaskTitleDebounceNanoseconds
         self.runtimeIdentity = runtimeIdentity
         self.serverRegistry = serverRegistry
         let initialWorklanes = worklanes.isEmpty
@@ -2068,10 +2087,12 @@ final class WorklaneStore {
                 worklane.auxiliaryStateByPaneID.removeValue(forKey: paneID)
                 worklanes[worklaneIndex] = worklane
                 serverRegistry.clear(worklaneID: worklane.id, paneID: paneID)
+                forgetAgentTaskTitleState(paneID: paneID)
                 return .closeWindow
             }
 
             let removedID = worklane.id
+            forgetAgentTaskTitleState(paneID: paneID)
             worklanes.remove(at: worklaneIndex)
             serverRegistry.clear(worklaneID: removedID)
             if activeWorklaneID == removedID {
@@ -3097,6 +3118,9 @@ final class WorklaneStore {
         }
 
         let removedWorklaneID = worklanes[activeIndex].id
+        for pane in worklanes[activeIndex].paneStripState.panes {
+            forgetAgentTaskTitleState(paneID: pane.id)
+        }
         worklanes.remove(at: activeIndex)
         serverRegistry.clear(worklaneID: removedWorklaneID)
         let replacementIndex = min(max(activeIndex - 1, 0), worklanes.count - 1)

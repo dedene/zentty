@@ -856,6 +856,11 @@ extension WorklaneStore {
                 paneID: payload.paneID,
                 auxiliaryState: auxiliaryState
             )
+            scheduleAgentTaskTitleRefreshIfNeeded(
+                payload: payload,
+                worklaneID: worklane.id,
+                auxiliaryState: auxiliaryState
+            )
         }
         if auxiliaryUpdateRequiresGitContextRefresh(for: payload.paneID, previousWorklane: previousWorklane, nextWorklane: worklane) {
             refreshGitContextIfNeeded(for: PaneReference(worklaneID: worklane.id, paneID: payload.paneID))

@@ -42,6 +42,7 @@ enum AppConfigTOML {
         case agentTeams
         case agentCaffeination
         case agentLists
+        case agentTaskTitles
         case menuBar
         case agentIntegrations
         case agentIntegrationStates
@@ -214,6 +215,10 @@ enum AppConfigTOML {
         lines.append("always_show_subagent_lists = \(config.agentLists.alwaysShowSubagentLists)")
 
         lines.append("")
+        lines.append("[agent_task_titles]")
+        lines.append("enabled = \(config.agentTaskTitles.enabled)")
+
+        lines.append("")
         lines.append("[menu_bar]")
         lines.append("show_status_item = \(config.menuBar.showStatusItem)")
 
@@ -338,6 +343,10 @@ enum AppConfigTOML {
                 section = .agentLists
                 continue
             }
+            if line == "[agent_task_titles]" {
+                section = .agentTaskTitles
+                continue
+            }
             if line == "[menu_bar]" {
                 section = .menuBar
                 continue
@@ -416,6 +425,8 @@ enum AppConfigTOML {
                 result = decodeAgentCaffeinationAssignment(assignment, into: &config)
             case .agentLists:
                 result = decodeAgentListsAssignment(assignment, into: &config)
+            case .agentTaskTitles:
+                result = decodeAgentTaskTitlesAssignment(assignment, into: &config)
             case .menuBar:
                 result = decodeMenuBarAssignment(assignment, into: &config)
             case .agentIntegrations:
@@ -972,6 +983,20 @@ enum AppConfigTOML {
         case "always_show_subagent_lists":
             guard let value = decodeBool(assignment.value) else { return false }
             config.agentLists.alwaysShowSubagentLists = value
+        default:
+            return .unknownKey
+        }
+        return true
+    }
+
+    private static func decodeAgentTaskTitlesAssignment(
+        _ assignment: (key: String, value: String),
+        into config: inout AppConfig
+    ) -> AssignmentResult {
+        switch assignment.key {
+        case "enabled":
+            guard let value = decodeBool(assignment.value) else { return false }
+            config.agentTaskTitles.enabled = value
         default:
             return .unknownKey
         }

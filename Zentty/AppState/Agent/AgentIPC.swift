@@ -814,6 +814,7 @@ final class AgentIPCServer: @unchecked Sendable {
                         runtimeDirectoryURL: runtimeDirectoryURL,
                         bundle: bundle,
                         post: { payload in
+                            AgentTaskTitleMailbox.shared.depositPrompt(from: payload)
                             AgentStatusHelper.post(payload, instanceID: instanceID)
                         },
                         writeError: { [weak self] message in
@@ -1049,6 +1050,7 @@ final class AgentIPCServer: @unchecked Sendable {
                 fileManager: .default,
                 integrationDecision: decision
             )
+            AgentTaskTitleMailbox.shared.recordLaunch(request: request, paneID: target.paneID, decision: decision)
             notifyHooksDidChangeIfPersistent(decision: decision, tool: request.tool)
             guard request.expectsResponse else { return nil }
             return AgentIPCResponse(
@@ -1104,6 +1106,7 @@ final class AgentIPCServer: @unchecked Sendable {
             fileManager: .default,
             integrationDecision: decision
         )
+        AgentTaskTitleMailbox.shared.recordLaunch(request: request, paneID: target.paneID, decision: decision)
         notifyHooksDidChangeIfPersistent(decision: decision, tool: request.tool)
         return plan
     }

@@ -441,7 +441,7 @@ final class WorklaneAttentionNotificationCoordinator {
         tool: AgentTool
     ) -> String? {
         let candidates = [
-            WorklaneContextFormatter.trimmed(presentation.rememberedTitle),
+            WorklaneContextFormatter.trimmed(presentation.displayTitle),
             WorklaneContextFormatter.trimmed(presentation.identityText),
         ]
 
@@ -655,7 +655,7 @@ final class WorklaneAttentionNotificationCoordinator {
                 return remotePrimaryText
             }
             if let presentation = worklane.paneContext(for: attention.paneID)?.presentation {
-                let meaningfulTitle = WorklaneContextFormatter.trimmed(presentation.rememberedTitle)
+                let meaningfulTitle = WorklaneContextFormatter.trimmed(presentation.displayTitle)
                     ?? WorklaneContextFormatter.trimmed(presentation.identityText)
                 if let meaningfulTitle,
                    meaningfulTitle.caseInsensitiveCompare("shell") != .orderedSame {
@@ -675,7 +675,7 @@ final class WorklaneAttentionNotificationCoordinator {
                 return remotePrimaryText
             }
             if let presentation = worklane.paneContext(for: attention.paneID)?.presentation {
-                let meaningfulTitle = WorklaneContextFormatter.trimmed(presentation.rememberedTitle)
+                let meaningfulTitle = WorklaneContextFormatter.trimmed(presentation.displayTitle)
                     ?? WorklaneContextFormatter.trimmed(presentation.identityText)
                 if let meaningfulTitle,
                    meaningfulTitle != presentation.contextText,

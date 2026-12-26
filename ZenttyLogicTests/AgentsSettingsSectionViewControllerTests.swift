@@ -40,8 +40,8 @@ final class AgentsSettingsSectionViewControllerTests: AppKitTestCase {
         controller.view.frame = NSRect(x: 0, y: 0, width: 520, height: 600)
         controller.view.layoutSubtreeIfNeeded()
 
-        // 5 global toggles + one integration toggle per known agent.
-        XCTAssertEqual(switches(in: controller.view).count, 5 + AgentIntegrationConsent.allTools.count)
+        // 6 global toggles + one integration toggle per known agent.
+        XCTAssertEqual(switches(in: controller.view).count, 6 + AgentIntegrationConsent.allTools.count)
         XCTAssertGreaterThan(controller.measuredContentHeight(), 0)
     }
 
@@ -60,6 +60,22 @@ final class AgentsSettingsSectionViewControllerTests: AppKitTestCase {
         XCTAssertTrue(store.current.agentLists.alwaysShowTaskLists)
         XCTAssertTrue(controller.isAlwaysShowTaskListsSwitchOn)
         XCTAssertFalse(store.current.agentLists.alwaysShowSubagentLists)
+    }
+
+    func test_agent_task_titles_toggle_is_opt_in_and_persists() {
+        let store = makeConfigStore()
+        let controller = AgentsSettingsSectionViewController(
+            configStore: store,
+            agentTeamsEnableWarningPresenter: { _, completion in completion(.cancel) }
+        )
+        controller.loadViewIfNeeded()
+
+        XCTAssertFalse(controller.isAgentTaskTitlesSwitchOn)
+
+        controller.setAgentTaskTitlesEnabledForTesting(true)
+
+        XCTAssertTrue(store.current.agentTaskTitles.enabled)
+        XCTAssertTrue(controller.isAgentTaskTitlesSwitchOn)
     }
 
     func test_always_show_subagent_lists_toggle_persists() {

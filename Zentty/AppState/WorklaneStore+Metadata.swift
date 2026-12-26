@@ -278,6 +278,7 @@ extension WorklaneStore {
 
     func clearPaneState(for paneID: PaneID, in worklane: inout WorklaneState) {
         worklane.auxiliaryStateByPaneID.removeValue(forKey: paneID)
+        forgetAgentTaskTitleState(paneID: paneID)
     }
 
     func clearStatusDerivedState(for paneID: PaneID, in worklane: inout WorklaneState) {

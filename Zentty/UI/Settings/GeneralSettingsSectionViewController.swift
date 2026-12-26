@@ -514,6 +514,7 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
     private var currentAgentTeams: AppConfig.AgentTeams
     private var currentAgentCaffeination: AppConfig.AgentCaffeination
     private var currentAgentLists: AppConfig.AgentLists
+    private var currentAgentTaskTitles: AppConfig.AgentTaskTitles
     private var currentMenuBar: AppConfig.MenuBar
 
     private let menuBarStatusSwitch = NSSwitch()
@@ -521,6 +522,7 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
     private let agentCaffeinationSwitch = NSSwitch()
     private let alwaysShowTaskListsSwitch = NSSwitch()
     private let alwaysShowSubagentListsSwitch = NSSwitch()
+    private let agentTaskTitlesSwitch = NSSwitch()
     private let experimentalBadgeLabel = NSTextField(labelWithString: "EXPERIMENTAL")
     private weak var agentTeamsTitleLabel: NSTextField?
 
@@ -565,6 +567,7 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
         self.currentAgentTeams = configStore.current.agentTeams
         self.currentAgentCaffeination = configStore.current.agentCaffeination
         self.currentAgentLists = configStore.current.agentLists
+        self.currentAgentTaskTitles = configStore.current.agentTaskTitles
         self.currentMenuBar = configStore.current.menuBar
         super.init(nibName: nil, bundle: nil)
     }
@@ -628,6 +631,17 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
         cardStack.addArrangedSubview(alwaysShowSubagentListsRow)
         alwaysShowSubagentListsRow.widthAnchor.constraint(equalTo: cardStack.widthAnchor).isActive = true
 
+        addSeparator(to: cardStack)
+
+        let agentTaskTitlesRow = makeAgentSwitchRow(
+            title: "Name panes after the agent's task",
+            subtitle: "Claude Code and Codex panes show the current task. When a later prompt changes the task, a small model (Haiku or GPT-6 Luna, through your own agent login) renames the pane. Renamed panes keep their name.",
+            toggle: agentTaskTitlesSwitch,
+            action: #selector(handleAgentTaskTitlesSwitchChanged(_:))
+        )
+        cardStack.addArrangedSubview(agentTaskTitlesRow)
+        agentTaskTitlesRow.widthAnchor.constraint(equalTo: cardStack.widthAnchor).isActive = true
+
         NSLayoutConstraint.activate([
             cardStack.topAnchor.constraint(equalTo: card.topAnchor),
             cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor),
@@ -661,6 +675,7 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
         agentCaffeinationSwitch.state = currentAgentCaffeination.enabled ? .on : .off
         alwaysShowTaskListsSwitch.state = currentAgentLists.alwaysShowTaskLists ? .on : .off
         alwaysShowSubagentListsSwitch.state = currentAgentLists.alwaysShowSubagentLists ? .on : .off
+        agentTaskTitlesSwitch.state = currentAgentTaskTitles.enabled ? .on : .off
         refreshIntegrationControls()
 
         // Re-check on-disk hook status when a pane launch (re)installs hooks while
@@ -717,11 +732,13 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
         agentTeams: AppConfig.AgentTeams,
         agentCaffeination: AppConfig.AgentCaffeination,
         agentLists: AppConfig.AgentLists,
+        agentTaskTitles: AppConfig.AgentTaskTitles = .default,
         menuBar: AppConfig.MenuBar
     ) {
         currentAgentTeams = agentTeams
         currentAgentCaffeination = agentCaffeination
         currentAgentLists = agentLists
+        currentAgentTaskTitles = agentTaskTitles
         currentMenuBar = menuBar
         guard isViewLoaded else { return }
         menuBarStatusSwitch.state = menuBar.showStatusItem ? .on : .off
@@ -729,6 +746,7 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
         agentCaffeinationSwitch.state = agentCaffeination.enabled ? .on : .off
         alwaysShowTaskListsSwitch.state = agentLists.alwaysShowTaskLists ? .on : .off
         alwaysShowSubagentListsSwitch.state = agentLists.alwaysShowSubagentLists ? .on : .off
+        agentTaskTitlesSwitch.state = agentTaskTitles.enabled ? .on : .off
         refreshIntegrationControls()
     }
 
@@ -884,6 +902,24 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
     @objc
     private func handleAlwaysShowSubagentListsSwitchChanged(_ sender: NSSwitch) {
         persistAgentLists(alwaysShowTaskLists: nil, alwaysShowSubagentLists: sender.state == .on)
+    }
+
+    @objc
+    private func handleAgentTaskTitlesSwitchChanged(_ sender: NSSwitch) {
+        persistAgentTaskTitlesEnabled(sender.state == .on)
+    }
+
+    private func persistAgentTaskTitlesEnabled(_ enabled: Bool) {
+        do {
+            try configStore.update { config in
+                config.agentTaskTitles.enabled = enabled
+            }
+        } catch {
+            settingsLogger.error(
+                "Failed to persist agent task titles state: \(error.localizedDescription, privacy: .public)")
+        }
+        currentAgentTaskTitles = configStore.current.agentTaskTitles
+        agentTaskTitlesSwitch.state = currentAgentTaskTitles.enabled ? .on : .off
     }
 
     private func persistAgentLists(alwaysShowTaskLists: Bool?, alwaysShowSubagentLists: Bool?) {
@@ -1281,6 +1317,10 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
         alwaysShowSubagentListsSwitch.state == .on
     }
 
+    var isAgentTaskTitlesSwitchOn: Bool {
+        agentTaskTitlesSwitch.state == .on
+    }
+
     var experimentalBadgeText: String {
         experimentalBadgeLabel.stringValue
     }
@@ -1313,6 +1353,11 @@ final class AgentsSettingsSectionViewController: SettingsScrollableSectionViewCo
     func setAlwaysShowSubagentListsEnabledForTesting(_ enabled: Bool) {
         alwaysShowSubagentListsSwitch.state = enabled ? .on : .off
         handleAlwaysShowSubagentListsSwitchChanged(alwaysShowSubagentListsSwitch)
+    }
+
+    func setAgentTaskTitlesEnabledForTesting(_ enabled: Bool) {
+        agentTaskTitlesSwitch.state = enabled ? .on : .off
+        handleAgentTaskTitlesSwitchChanged(agentTaskTitlesSwitch)
     }
 
     /// Drives an integration row's toggle and runs the same handler the real

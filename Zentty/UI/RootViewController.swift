@@ -352,7 +352,10 @@ final class RootViewController: NSViewController {
             serverDetectionProvider: { [weak configStore] in
                 configStore?.current.serverDetection ?? .default
             },
-            claudeHookSessionStoreProvider: { ClaudeHookSessionStore() }
+            claudeHookSessionStoreProvider: { ClaudeHookSessionStore() },
+            agentTaskTitlesEnabledProvider: { [weak configStore] in
+                configStore?.current.agentTaskTitles.enabled ?? false
+            }
         )
         self.peekController = WorklanePeekController(
             worklaneAccess: worklaneStore
@@ -3020,6 +3023,9 @@ final class RootViewController: NSViewController {
         refreshShortcutTooltips()
         preloadOpenWithIcons()
         windowChromeView.apply(panes: config.panes)
+        if !config.agentTaskTitles.enabled {
+            worklaneStore.clearAgentTaskTitles()
+        }
         preloadProjectIcons()
         // Sidebar visibility and width are per-window state. The config store only
         // holds the most recently changed value so that new windows can seed from

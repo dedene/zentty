@@ -76,7 +76,8 @@ enum AgentLaunchBootstrap {
                 environment: environment,
                 target: target,
                 runtimeDirectoryURL: runtimeDirectoryURL,
-                fileManager: fileManager
+                fileManager: fileManager,
+                taskTitlesEnabled: appConfigProvider().agentTaskTitles.enabled
             )
         case .smallHarness:
             return try smallHarnessPlan(
@@ -998,7 +999,8 @@ enum AgentLaunchBootstrap {
         environment: [String: String],
         target: AgentIPCTarget,
         runtimeDirectoryURL: URL,
-        fileManager: FileManager
+        fileManager: FileManager,
+        taskTitlesEnabled: Bool
     ) throws -> AgentLaunchPlan {
         guard let cliPath = environment["ZENTTY_CLI_BIN"]?.nilIfBlank else {
             return directPlan(executablePath: executablePath, arguments: arguments)
@@ -1009,7 +1011,7 @@ enum AgentLaunchBootstrap {
         var plannedArguments = arguments
         plannedArguments.insert(contentsOf: codexHookConfigArguments(cliPath: cliPath) + [
             "-c", "tui.notification_method=osc9",
-            "-c", #"tui.terminal_title=["status","spinner","project","task-progress"]"#,
+            "-c", codexTerminalTitleArgument(taskTitlesEnabled: taskTitlesEnabled),
         ], at: 0)
 
         if environment["ZENTTY_CODEX_NOTIFY_DISABLED"] != "1",
@@ -1025,6 +1027,16 @@ enum AgentLaunchBootstrap {
             unsetEnvironment: unsetEnvironment,
             preLaunchActions: []
         )
+    }
+
+    /// `thread-name` stays empty until Codex has generated a name after the
+    /// first turn, so no placeholder reaches the pane. (`thread-title` would
+    /// show the raw thread UUID until then.)
+    static func codexTerminalTitleArgument(taskTitlesEnabled: Bool) -> String {
+        let items = taskTitlesEnabled
+            ? #"["status","spinner","project","thread-name","task-progress"]"#
+            : #"["status","spinner","project","task-progress"]"#
+        return "tui.terminal_title=\(items)"
     }
 
     /// Devin's `--config <PATH>` REPLACES the user config (`~/.config/devin/

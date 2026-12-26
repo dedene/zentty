@@ -737,6 +737,7 @@ final class SettingsViewController: NSSplitViewController, SettingsSidebarViewCo
             agentTeams: config.agentTeams,
             agentCaffeination: config.agentCaffeination,
             agentLists: config.agentLists,
+            agentTaskTitles: config.agentTaskTitles,
             menuBar: config.menuBar
         )
         shortcutsViewController.apply(shortcuts: config.shortcuts)

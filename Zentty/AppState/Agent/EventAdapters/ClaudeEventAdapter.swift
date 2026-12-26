@@ -156,6 +156,10 @@ extension AgentEventBridge {
             copy.agentMetadataPID = parseAgentPID(from: environment, key: "ZENTTY_CLAUDE_PID")
             copy.agentTranscriptPath = input.transcriptPath
             copy.isClaudeRemoteControlActive = AgentInteractionClassifier.trimmed(environment["CLAUDE_CODE_BRIDGE_SESSION_ID"]) != nil
+            if input.hookEventName == "UserPromptSubmit", copy.signalKind == .lifecycle {
+                copy.submitsUserPrompt = true
+                copy.userPromptText = input.message
+            }
             return copy
         }
     }

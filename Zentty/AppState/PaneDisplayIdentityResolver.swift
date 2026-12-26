@@ -33,6 +33,10 @@ enum PaneDisplayIdentityResolver {
             return sshConnectionLabel
         }
 
+        if let agentTaskTitle = WorklaneContextFormatter.trimmed(presentation.agentTaskTitle) {
+            return agentTaskTitle
+        }
+
         if let recognizedTool = presentation.recognizedTool,
            let volatileTitle = WorklaneContextFormatter.trimmed(metadata?.title),
            TerminalMetadataChangeClassifier.isRealtimeAgentStatusTitle(

@@ -120,9 +120,10 @@ enum TerminalMetadataChangeClassifier {
             phase = parsed.phase
         }
 
+        let segments = codexSubjectSegments(parsed.displaySubject)
         return VolatileAgentStatusTitleSignature(
             phase: phase,
-            subject: parsed.displaySubject.lowercased()
+            subject: (segments.isEmpty ? parsed.displaySubject : segments.joined(separator: " | ")).lowercased()
         )
     }
 
@@ -145,11 +146,36 @@ enum TerminalMetadataChangeClassifier {
             return nil
         }
 
-        guard parsed.displaySubject.caseInsensitiveCompare("zentty") != .orderedSame else {
+        // With agent task titles on, Codex appends its generated thread name
+        // after the project ("Ready | repo | Fix login"); the name is the task.
+        let segments = codexSubjectSegments(parsed.displaySubject)
+        if segments.count > 1, let taskName = segments.last {
+            return taskName
+        }
+
+        guard let subject = segments.first ?? WorklaneContextFormatter.trimmed(parsed.displaySubject),
+              subject.caseInsensitiveCompare("zentty") != .orderedSame else {
             return nil
         }
 
-        return parsed.displaySubject
+        return subject
+    }
+
+    /// Splits a Codex title subject on its " | " item separator, dropping
+    /// segments that are only a spinner frame (Codex briefly renders one
+    /// while an item is still loading) and trailing spinner glyphs.
+    private static func codexSubjectSegments(_ subject: String) -> [String] {
+        subject.components(separatedBy: " | ").compactMap { segment in
+            var trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
+            while let last = trimmed.unicodeScalars.last, (0x2800...0x28FF).contains(last.value) {
+                trimmed = String(trimmed.unicodeScalars.dropLast())
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            guard trimmed.contains(where: { $0.isLetter || $0.isNumber }) else {
+                return nil
+            }
+            return trimmed
+        }
     }
 
     static func diagnosticAgentStatusTitleSignature(

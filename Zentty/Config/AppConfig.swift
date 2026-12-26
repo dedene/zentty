@@ -297,6 +297,16 @@ struct AppConfig: Equatable, Sendable {
         )
     }
 
+    /// Opt-in task titles for Claude Code and Codex panes: Codex is launched
+    /// with its generated `thread-name` title item, and later prompts that
+    /// change the task are retitled by a small model through the agent's own
+    /// CLI. A manual pane name always takes precedence.
+    struct AgentTaskTitles: Equatable, Sendable {
+        var enabled: Bool
+
+        static let `default` = AgentTaskTitles(enabled: false)
+    }
+
     struct MenuBar: Equatable, Sendable {
         var showStatusItem: Bool
 
@@ -344,6 +354,7 @@ struct AppConfig: Equatable, Sendable {
     var agentLists: AgentLists
     var menuBar: MenuBar
     var agentIntegrations: AgentIntegrations
+    var agentTaskTitles: AgentTaskTitles = .default
     /// config.toml content this build doesn't model, kept so saves don't drop it.
     var preservedTOML: AppConfigPreservedTOML = .empty
 

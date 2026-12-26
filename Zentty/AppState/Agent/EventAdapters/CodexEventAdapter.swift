@@ -26,6 +26,10 @@ extension AgentEventBridge {
             copy.carriesRootMetadata = true
             copy.agentModel = JSONKeyAccess.firstString(in: json, keys: ["model"])
             copy.agentMetadataPID = parseAgentPID(from: environment, key: "ZENTTY_CODEX_PID")
+            if event == "UserPromptSubmit", copy.signalKind == .lifecycle {
+                copy.submitsUserPrompt = true
+                copy.userPromptText = JSONKeyAccess.firstString(in: json, keys: ["prompt"])
+            }
             return copy
         }
     }

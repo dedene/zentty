@@ -34,6 +34,20 @@ By default, `notify` also adds the item to Zentty's notification inbox and uses 
 
 `notify` is intentionally pane-local. It fails when required pane routing variables such as `ZENTTY_PANE_TOKEN`, `ZENTTY_WORKLANE_ID`, or `ZENTTY_PANE_ID` are missing.
 
+## Task Titles
+
+**Settings → Agents → Name panes after the agent's task** (`[agent_task_titles] enabled = true` in `config.toml`) is off by default. When it is on, Claude Code and Codex panes show the task the agent is working on:
+
+- Claude Code names the task in its own terminal title at the first prompt (`✳ Fix login redirect`). Zentty already shows that title.
+- Codex is launched with `tui.terminal_title=["status","spinner","project","thread-name","task-progress"]`. Codex fills `thread-name` with a name it generates after the first turn (`Ready | repo | Fix login redirect`), and Zentty shows the name. Zentty uses `thread-name` rather than `thread-title`, because `thread-title` shows the raw thread id until a name exists.
+- Neither agent renames the task later. From the second prompt of a session on, Zentty asks a small model whether the newest prompt starts a new task and, if it does, for a 2–6 word title. Claude Code panes run `claude -p --model haiku --effort low`; Codex panes run `codex exec --model gpt-6-luna`. Both use the agent binary and login of that pane, with no tools, MCP servers, user hooks, plugins or saved session, from an empty temporary directory. The model answers inside `<answer>…</answer>` tags; anything around the tags is ignored, and a reply that breaks the format leaves the title alone. Prompts sent in quick succession collapse into one call, and a newer prompt stops a call that is still running.
+
+The refreshed title lives only in memory for the current agent session. It is not saved for session restore or in workspace templates, and a manually renamed pane always keeps its name. Switching the setting off drops refreshed titles right away. The prompt text travels from the hook to the model call in-process, and reaches the agent CLI on stdin: it never rides the distributed notification that carries agent status, and never appears in a process's arguments. The model call sends the current title, the previous prompt and the newest prompt (each clipped to 1,200 characters) to that agent's provider.
+
+Cost: a Claude call is a few hundred tokens. A Codex call is about 25k tokens, because `codex exec` always sends its base prompt and the user's global `AGENTS.md`; at GPT-6 Luna pricing that is roughly a quarter of a cent per prompt.
+
+Limits: the refresh reuses only the environment the agent wrapper forwards (`HOME`, `PATH`, `CODEX_HOME`, `XDG_*`, …) plus `USER`, `LOGNAME`, `TMPDIR`, locale and proxy variables from the app. Claude Code logins through the macOS keychain and Codex `auth.json` logins work. API-key setups (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), Bedrock/Vertex, and a custom `CLAUDE_CONFIG_DIR` are not forwarded, so the refresh fails quietly there and the agent's own title stays. Failures are logged under the `AgentTaskTitles` category.
+
 ## Pane Agent Metadata
 
 Zentty tracks which agent owns a pane, the model that agent reports, and whether Claude Remote Control is connected. This section covers how that metadata is resolved. Nothing in the sidebar renders it yet.

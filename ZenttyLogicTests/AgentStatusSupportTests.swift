@@ -2610,7 +2610,8 @@ final class AgentStatusSupportTests: XCTestCase {
                 worklaneID: WorklaneID("worklane-main"),
                 paneID: PaneID("pane-main")
             ),
-            runtimeDirectoryURL: runtimeDirectory
+            runtimeDirectoryURL: runtimeDirectory,
+            appConfigProvider: { .default }
         )
 
         XCTAssertEqual(plan.executablePath, "/usr/local/bin/codex")
@@ -2750,6 +2751,52 @@ final class AgentStatusSupportTests: XCTestCase {
 
         XCTAssertTrue(plan.arguments.contains(#"notify=["/tmp/custom-notify"]"#))
         XCTAssertFalse(plan.arguments.contains(#"notify=["/tmp/zentty","codex-notify"]"#))
+    }
+
+    func test_agent_launch_bootstrap_adds_codex_thread_name_only_when_task_titles_enabled() throws {
+        let runtimeDirectory = try makeTemporaryDirectory(named: "agent-launch-codex-runtime-task-titles")
+        let codexHome = try makeTemporaryDirectory(named: "agent-launch-codex-home-task-titles")
+        let request = AgentIPCRequest(
+            kind: .bootstrap,
+            arguments: [],
+            standardInput: nil,
+            environment: [
+                "HOME": NSHomeDirectory(),
+                "CODEX_HOME": codexHome.path,
+                "ZENTTY_REAL_BINARY": "/usr/local/bin/codex",
+                "ZENTTY_CLI_BIN": "/tmp/zentty",
+            ],
+            expectsResponse: true,
+            tool: .codex
+        )
+        let target = AgentIPCTarget(
+            windowID: WindowID("window-main"),
+            worklaneID: WorklaneID("worklane-main"),
+            paneID: PaneID("pane-main")
+        )
+
+        let disabledPlan = try AgentLaunchBootstrap.makePlan(
+            request: request,
+            target: target,
+            runtimeDirectoryURL: runtimeDirectory,
+            appConfigProvider: { .default }
+        )
+        var enabledConfig = AppConfig.default
+        enabledConfig.agentTaskTitles.enabled = true
+        let enabledPlan = try AgentLaunchBootstrap.makePlan(
+            request: request,
+            target: target,
+            runtimeDirectoryURL: runtimeDirectory,
+            appConfigProvider: { enabledConfig }
+        )
+
+        XCTAssertTrue(disabledPlan.arguments.contains(#"tui.terminal_title=["status","spinner","project","task-progress"]"#))
+        XCTAssertFalse(disabledPlan.arguments.contains { $0.contains("thread-name") })
+        XCTAssertTrue(enabledPlan.arguments.contains(
+            #"tui.terminal_title=["status","spinner","project","thread-name","task-progress"]"#
+        ))
+        // `thread-title` falls back to the raw thread UUID before a name exists.
+        XCTAssertFalse(enabledPlan.arguments.contains { $0.contains("thread-title") })
     }
 
     func test_agent_launch_bootstrap_builds_small_harness_managed_hooks_file() throws {

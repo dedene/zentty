@@ -277,6 +277,7 @@ final class WorklaneRenderCoordinator {
               let worklane = worklaneStore.worklanes.first(where: { $0.id == worklaneID }),
               let pane = worklane.paneStripState.panes.first(where: { $0.id == paneID }),
               PaneDisplayIdentityResolver.hasCustomTitle(for: pane) == false,
+              worklane.auxiliaryStateByPaneID[paneID]?.presentation.agentTaskTitle == nil,
               let metadata = worklane.auxiliaryStateByPaneID[paneID]?.metadata,
               let titleText = WorklaneContextFormatter.trimmed(metadata.title)
         else {

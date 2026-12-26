@@ -1455,6 +1455,22 @@ final class AgentEventBridgeTests: XCTestCase {
         XCTAssertEqual(payloads[0].agentTranscriptPath, "/tmp/codex.jsonl")
     }
 
+    func test_codex_adapter_root_prompt_submit_flags_prompt_for_task_titles() throws {
+        let json = #"{"hook_event_name": "UserPromptSubmit", "session_id": "thread-1", "prompt": "List rivers in Belgium"}"#
+        let payloads = try AgentEventBridge.codexAdapter(data: Data(json.utf8), defaultEventName: nil, environment: codexEnvironment())
+
+        let payload = try XCTUnwrap(payloads.first)
+        XCTAssertTrue(payload.submitsUserPrompt)
+        XCTAssertEqual(payload.userPromptText, "List rivers in Belgium")
+    }
+
+    func test_codex_adapter_subagent_prompt_submit_is_not_flagged() throws {
+        let json = #"{"hook_event_name": "UserPromptSubmit", "session_id": "thread-1", "agent_id": "sub-thread", "prompt": "child"}"#
+        let payloads = try AgentEventBridge.codexAdapter(data: Data(json.utf8), defaultEventName: nil, environment: codexEnvironment())
+
+        XCTAssertFalse(payloads.contains { $0.submitsUserPrompt || $0.userPromptText != nil })
+    }
+
     func test_codex_adapter_stop() throws {
         let json = #"{"hook_event_name": "Stop"}"#
         let payloads = try AgentEventBridge.codexAdapter(data: json.data(using: .utf8)!, defaultEventName: nil, environment: codexEnvironment())
@@ -2007,6 +2023,28 @@ final class AgentEventBridgeTests: XCTestCase {
 
         XCTAssertEqual(payloads[0].state, .running)
         XCTAssertEqual(payloads[0].interactionKind, .none)
+    }
+
+    func test_claude_adapter_root_user_prompt_submit_flags_prompt_for_task_titles() throws {
+        let json = #"{"hook_event_name": "UserPromptSubmit", "session_id": "cs1", "prompt": "Fix the login redirect"}"#
+        let payloads = try claudeAdapterPayloads(data: Data(json.utf8), environment: claudeEnvironment())
+
+        let payload = try XCTUnwrap(payloads.first)
+        XCTAssertTrue(payload.submitsUserPrompt)
+        XCTAssertEqual(payload.userPromptText, "Fix the login redirect")
+        // The prompt never rides the distributed notification; only the flag does.
+        let userInfo = try XCTUnwrap(payload.notificationUserInfo)
+        XCTAssertFalse(userInfo.values.contains { ($0 as? String)?.contains("login redirect") == true })
+        let decoded = try AgentStatusPayload(userInfo: userInfo)
+        XCTAssertTrue(decoded.submitsUserPrompt)
+        XCTAssertNil(decoded.userPromptText)
+    }
+
+    func test_claude_adapter_subagent_user_prompt_submit_is_not_flagged() throws {
+        let json = #"{"hook_event_name": "UserPromptSubmit", "session_id": "cs1", "agent_id": "sub-1", "prompt": "child task"}"#
+        let payloads = try claudeAdapterPayloads(data: Data(json.utf8), environment: claudeEnvironment())
+
+        XCTAssertFalse(payloads.contains { $0.submitsUserPrompt || $0.userPromptText != nil })
     }
 
     func test_claude_adapter_pre_compact_sets_running_compacting_text() throws {
